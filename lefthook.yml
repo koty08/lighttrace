@@ -1,0 +1,25 @@
+# git 훅 정의. `pnpm install` 때 lefthook이 .git/hooks에 설치한다 (수동 설치: `pnpm exec lefthook install`).
+# 훅 하나를 건너뛰려면 LEFTHOOK_EXCLUDE=eslint git commit ..., 전부 건너뛰려면 LEFTHOOK=0 git commit ...
+# (비밀값 검사까지 건너뛰게 되니 주의)
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: forbidden-files
+      run: bash scripts/git-hooks/check-forbidden-files.sh
+
+    - name: large-files
+      run: bash scripts/git-hooks/check-large-files.sh
+
+    - name: gitleaks
+      run: bash scripts/git-hooks/check-secrets.sh
+
+    - name: prettier
+      glob: "*.{ts,tsx}"
+      run: pnpm exec prettier --check {staged_files}
+      fail_text: "위 파일의 포맷이 Prettier 규칙과 다릅니다. `pnpm format`으로 고친 뒤 다시 git add 하세요"
+
+    - name: eslint
+      glob: "*.{ts,tsx}"
+      run: pnpm exec eslint --no-warn-ignored {staged_files}
+      fail_text: "위 ESLint 오류를 고친 뒤 다시 git add 하세요"

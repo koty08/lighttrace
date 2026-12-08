@@ -2,6 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# 설치 시 스크립트 실행을 허용할 패키지 (tsx가 쓰는 esbuild의 바이너리 확인용 postinstall)
+# 설치 시 스크립트 실행을 허용할 패키지
+# tsx가 쓰는 esbuild의 바이너리 확인용 postinstall
 allowBuilds:
   esbuild: true
+  # postinstall에서 lefthook install을 실행해 .git/hooks에 훅을 설치한다
+  lefthook: true

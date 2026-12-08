@@ -43,6 +43,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - 통합 테스트: `./gradlew integrationTest` (Docker 필요). `@Tag("integration")`이 붙은 테스트만 실행하며, `test`는 이 태그를 제외한다. `./gradlew build`(`check`)는 둘 다 실행한다
   - Windows PowerShell에서는 `.\gradlew.bat`
 - web 명령은 스캐폴딩 후 추가한다
+- git pre-commit 훅: lefthook(`lefthook.yml`, 스크립트는 `scripts/git-hooks/`)이고 `pnpm install` 때 설치된다. 금지 파일(`.env*`, `*.pem`, `*.key`, `application-local.*`)과 5MB 초과 파일을 막고, gitleaks로 비밀값을 검사하며(설치 안 됐으면 안내만 출력), 스테이징된 ts/tsx에 Prettier 검사와 ESLint를 돌린다. 커밋 없이 실행: `pnpm exec lefthook run pre-commit`
 
 TypeScript는 ESM + `module: NodeNext` + `verbatimModuleSyntax`라서, 상대 경로 import에 `.js` 확장자를 붙이고 타입만 가져올 때는 `import type`을 쓴다.
 
