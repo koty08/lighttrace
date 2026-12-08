@@ -15,7 +15,8 @@
 ## 명령어 (apps/api에서 실행)
 
 - 빌드: `./gradlew build`
-- 테스트: `./gradlew test`
+- 단위 테스트: `./gradlew test` (`@Tag("integration")` 제외)
+- 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")`만, Docker 필요)
 - 실행: `./gradlew bootRun` (먼저 루트에서 `docker compose -f infra/docker-compose.yml up -d`)
 
 ## 패키지 구조
@@ -63,4 +64,4 @@ com.lighttrace.api
 
 - 사용자 입력 URL은 저장 전에 `common`의 URL 검증기로 검사한다 (http/https만 허용, localhost·사설 IP·링크 로컬 차단). 워커에서도 한 번 더 검사한다
 - 정기 측정 스케줄(`@Scheduled`)에는 ShedLock을 붙여 여러 인스턴스에서 중복 실행되지 않게 한다
-- 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성한다. service 로직은 단위 테스트로 검증한다
+- 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성하고 클래스에 `@Tag("integration")`을 붙인다. 태그가 없으면 `test` 태스크와 Stop 훅에서 Docker를 찾다가 실패한다. service 로직은 단위 테스트로 검증한다

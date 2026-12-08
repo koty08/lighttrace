@@ -40,8 +40,10 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - 포맷: `pnpm format:check`, `pnpm format`
 - api (apps/api에서): `./gradlew build`, `./gradlew test`, `./gradlew bootRun`. 헬스체크는 `GET /actuator/health`
   - 테스트 하나만: `./gradlew test --tests HealthEndpointTests` (메서드까지: `--tests 'HealthEndpointTests.healthReturnsUp'`)
+  - 통합 테스트: `./gradlew integrationTest` (Docker 필요). `@Tag("integration")`이 붙은 테스트만 실행하며, `test`는 이 태그를 제외한다. `./gradlew build`(`check`)는 둘 다 실행한다
   - Windows PowerShell에서는 `.\gradlew.bat`
 - web 명령은 스캐폴딩 후 추가한다
+- git pre-commit 훅: lefthook(`lefthook.yml`, 스크립트는 `scripts/git-hooks/`)이고 `pnpm install` 때 설치된다. 금지 파일(`.env*`, `*.pem`, `*.key`, `application-local.*`)과 5MB 초과 파일을 막고, gitleaks로 비밀값을 검사하며(설치 안 됐으면 안내만 출력), 스테이징된 ts/tsx에 Prettier 검사와 ESLint를 돌린다. 커밋 없이 실행: `pnpm exec lefthook run pre-commit`
 
 TypeScript는 ESM + `module: NodeNext` + `verbatimModuleSyntax`라서, 상대 경로 import에 `.js` 확장자를 붙이고 타입만 가져올 때는 `import type`을 쓴다.
 
@@ -50,4 +52,3 @@ TypeScript는 ESM + `module: NodeNext` + `verbatimModuleSyntax`라서, 상대 �
 - 큐 메시지 형식을 바꿀 때는 `packages/schema`를 먼저 수정하고 메시지의 `version`을 올린다. 기존 `*.v1.schema.json`은 고치지 않고 `*.v2.schema.json`을 새로 만들며(`package.json` `exports`에도 추가), `examples/<메시지>/valid`·`invalid` 예시를 함께 추가한다
 - 측정 결과 저장은 `jobId` 기준으로 멱등 처리한다 (같은 메시지가 두 번 올 수 있음)
 - 설계를 바꾸는 결정을 하면 `docs/architecture.md`도 함께 수정한다
-- 작업을 마치기 전에 해당 앱의 테스트를 실행해서 통과를 확인한다
