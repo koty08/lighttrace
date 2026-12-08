@@ -1,0 +1,13 @@
+# 빌드 컨텍스트는 레포 루트다 (apps/worker/Dockerfile). 이미지에 필요 없는 것은 보내지 않는다.
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.git
+.claude
+.env*
+apps/api
+apps/web
+docs
+infra
+scripts
