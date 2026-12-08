@@ -1,0 +1,230 @@
+package com.lighttrace.api.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.lighttrace.api.MessageSchemas;
+import com.lighttrace.api.TestcontainersConfiguration;
+import com.lighttrace.api.common.config.AmqpConfig;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * api 쪽 측정 흐름을 실제 PostgreSQL·RabbitMQ로 확인한다. worker 대신 테스트가 audit.request를 꺼내고 audit.result를
+ * 발행한다. 실제 worker까지 띄우는 흐름은 {@code AuditFlowE2ETests}.
+ */
+@Tag("integration")
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AuditApiIntegrationTests {
+
+	private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+	/** worker가 잘라 보내는 LHR과 같은 모양의 예시 */
+	private static final String LHR = """
+			{
+			  "lighthouseVersion": "13.7.0",
+			  "categories": { "accessibility": { "id": "accessibility", "score": 0.78,
+			    "auditRefs": [{ "id": "image-alt", "weight": 10 }, { "id": "html-has-lang", "weight": 7 }] } },
+			  "audits": {
+			    "image-alt": { "id": "image-alt", "title": "Image elements do not have [alt] attributes",
+			      "score": 0, "scoreDisplayMode": "binary",
+			      "details": { "type": "table", "items": [{ "node": { "selector": "body > img" } }] } },
+			    "html-has-lang": { "id": "html-has-lang", "title": "<html> has [lang]", "score": 1,
+			      "scoreDisplayMode": "binary" }
+			  }
+			}
+			""";
+
+	@Autowired
+	private MockMvcTester mvc;
+
+	@Autowired
+	private RabbitTemplate rabbitTemplate;
+
+	@Autowired
+	private AmqpAdmin amqpAdmin;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@BeforeEach
+	void purgeRequests() {
+		amqpAdmin.purgeQueue(AmqpConfig.REQUEST_QUEUE, false);
+	}
+
+	@Test
+	void requestIsPublishedAndSuccessResultIsStored() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		String id = json(created.getResponse().getContentAsByteArray()).path("id").asString();
+		assertThat(created).hasHeader("Location", "http://localhost/api/v1/audits/" + id);
+
+		// audit.request가 스키마를 따르고, jobId가 응답의 id와 같다
+		String request = receiveRequest();
+		MessageSchemas.assertValid("audit.request", request);
+		JsonNode requestJson = json(request);
+		assertThat(requestJson.path("jobId").asString()).isEqualTo(id);
+		assertThat(requestJson.path("url").asString()).isEqualTo("https://example.com");
+		assertThat(requestJson.path("categories").toString()).isEqualTo("[\"accessibility\"]");
+		assertThat(Instant.parse(requestJson.path("requestedAt").asString())).isNotNull();
+
+		publishResult(successResult(id, 0.78, LHR));
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
+		assertThat(audit.path("scores").path("accessibility").asDouble()).isEqualTo(0.78);
+		assertThat(audit.path("measuredAt").asString()).isEqualTo("2026-12-08T09:01:12Z");
+		assertThat(audit.path("audits")).hasSize(1);
+		assertThat(audit.path("audits").path(0).path("id").asString()).isEqualTo("image-alt");
+		assertThat(audit.path("audits").path(0).path("nodeCount").asInt()).isEqualTo(1);
+		// LHR이 문자열이 아니라 jsonb 객체로 저장된다
+		assertThat(jdbc.queryForObject(
+				"select lhr -> 'audits' -> 'image-alt' -> 'details' -> 'items' -> 0 -> 'node' ->> 'selector'"
+						+ " from audit_lhr where audit_id = ?",
+				String.class, id))
+			.isEqualTo("body > img");
+	}
+
+	@Test
+	void duplicateResultKeepsFirstResult() {
+		String id = createAudit();
+		publishResult(successResult(id, 0.78, LHR));
+		awaitCompleted(id);
+
+		publishResult(successResult(id, 0.5, "{\"lighthouseVersion\": \"duplicate\"}"));
+		publishResult(failedResult(id));
+		// 리스너는 메시지를 순서대로 하나씩 처리하므로, 뒤에 보낸 측정이 끝나면 앞의 중복도 처리된 것이다
+		String marker = createAudit();
+		publishResult(successResult(marker, 1.0, null));
+		awaitCompleted(marker);
+
+		JsonNode audit = getAudit(id);
+		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
+		assertThat(audit.path("scores").path("accessibility").asDouble()).isEqualTo(0.78);
+		assertThat(jdbc.queryForObject("select lhr ->> 'lighthouseVersion' from audit_lhr where audit_id = ?",
+				String.class, id))
+			.isEqualTo("13.7.0");
+	}
+
+	@Test
+	void failedResultMarksAuditFailed() {
+		String id = createAudit();
+
+		publishResult(failedResult(id));
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("scores").isNull()).isTrue();
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("BLOCKED_URL");
+		assertThat(audit.path("error").path("message").asString()).isEqualTo("사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다");
+	}
+
+	@Test
+	void listenerKeepsWorkingAfterUnknownOrInvalidResults() {
+		// 없는 jobId, 지원하지 않는 버전, JSON이 아닌 본문
+		publishResult(successResult("01JF3K8Z5Q9X7V2M4N6P8R0T1W", 0.9, null));
+		publishResult("{\"version\": 2, \"jobId\": \"01JF3K8Z5Q9X7V2M4N6P8R0T1W\"}");
+		publishResult("not json");
+
+		String id = createAudit();
+		publishResult(successResult(id, 0.9, null));
+
+		assertThat(awaitCompleted(id).path("status").asString()).isEqualTo("COMPLETED");
+	}
+
+	@Test
+	void getUnknownAuditReturnsNotFound() {
+		assertThat(mvc.get().uri("/api/v1/audits/{id}", "01JF3K8Z5Q9X7V2M4N6P8R0T1W"))
+			.hasStatus(HttpStatus.NOT_FOUND)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+	}
+
+	private String createAudit() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		String id = json(created.getResponse().getContentAsByteArray()).path("id").asString();
+		receiveRequest();
+		return id;
+	}
+
+	private String receiveRequest() {
+		Message message = rabbitTemplate.receive(AmqpConfig.REQUEST_QUEUE, TIMEOUT.toMillis());
+		assertThat(message).as("audit.request message").isNotNull();
+		return new String(message.getBody(), StandardCharsets.UTF_8);
+	}
+
+	/** worker처럼 타입 헤더 없이 JSON 본문만 보낸다 */
+	private void publishResult(String json) {
+		Message message = MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8))
+			.setContentType(MediaType.APPLICATION_JSON_VALUE)
+			.build();
+		rabbitTemplate.send(AmqpConfig.EXCHANGE, AmqpConfig.RESULT_QUEUE, message);
+	}
+
+	private static String successResult(String jobId, double accessibility, String lhr) {
+		String json = """
+				{"version": 1, "jobId": "%s", "status": "SUCCESS", "scores": {"accessibility": %s},%s
+				 "measuredAt": "2026-12-08T09:01:12Z"}
+				""".formatted(jobId, accessibility, lhr == null ? "" : " \"lhr\": " + lhr + ",");
+		MessageSchemas.assertValid("audit.result", json);
+		return json;
+	}
+
+	private static String failedResult(String jobId) {
+		String json = MessageSchemas.read("examples/audit.result/valid/failed.json")
+			.replace("01JF3K8Z5Q9X7V2M4N6P8R0T1W", jobId);
+		MessageSchemas.assertValid("audit.result", json);
+		return json;
+	}
+
+	private JsonNode awaitCompleted(String id) {
+		return await().atMost(TIMEOUT)
+			.until(() -> getAudit(id), audit -> !audit.path("status").asString().equals("PENDING"));
+	}
+
+	private JsonNode getAudit(String id) {
+		var result = mvc.get().uri("/api/v1/audits/{id}", id).exchange();
+		assertThat(result).hasStatusOk();
+		return json(result.getResponse().getContentAsByteArray());
+	}
+
+	private JsonNode json(byte[] body) {
+		return jsonMapper.readTree(body);
+	}
+
+	private JsonNode json(String body) {
+		return jsonMapper.readTree(body);
+	}
+
+}
