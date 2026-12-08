@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: lighttrace-api
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # 헬스체크만 노출한다. 다른 actuator 엔드포인트는 필요해질 때 하나씩 연다
+        include: health
+  endpoint:
+    health:
+      # /actuator/health/liveness, /actuator/health/readiness (배포 환경 프로브용)
+      probes:
+        enabled: true

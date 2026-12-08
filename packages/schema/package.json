@@ -1,0 +1,24 @@
+{
+  "name": "@lighttrace/schema",
+  "version": "0.0.0",
+  "private": true,
+  "description": "api와 worker가 주고받는 큐 메시지의 JSON Schema",
+  "type": "module",
+  "exports": {
+    "./audit.request.v1.schema.json": "./schemas/audit.request.v1.schema.json",
+    "./audit.result.v1.schema.json": "./schemas/audit.result.v1.schema.json"
+  },
+  "files": [
+    "schemas"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "vitest": "^5.1.2"
+  }
+}

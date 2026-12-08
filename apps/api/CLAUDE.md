@@ -1,0 +1,66 @@
+# apps/api — Spring Boot API 서버
+
+사용자, 측정 대상, 정기 측정 스케줄을 관리하고, 측정 작업을 RabbitMQ로 발행하며,
+워커가 돌려준 결과를 저장·조회한다. Lighthouse를 직접 실행하지 않는다.
+
+## 스택
+
+- Java 21, Spring Boot 4.1.x
+- 빌드: Gradle (Kotlin DSL, `build.gradle.kts`)
+- DB: PostgreSQL + Spring Data JPA, 스키마는 Flyway로 관리
+- 메시징: Spring AMQP (RabbitMQ)
+- API 문서: springdoc-openapi (Spring Boot 4 호환 버전)
+- 테스트: JUnit 5, Testcontainers (PostgreSQL, RabbitMQ)
+
+## 명령어 (apps/api에서 실행)
+
+- 빌드: `./gradlew build`
+- 테스트: `./gradlew test`
+- 실행: `./gradlew bootRun` (먼저 루트에서 `docker compose -f infra/docker-compose.yml up -d`)
+
+## 패키지 구조
+
+도메인별로 나누고, 각 도메인 안에서 계층을 나눈다.
+
+```
+com.lighttrace.api
+├── audit/         측정 요청, 결과 저장·조회
+│   ├── web/         컨트롤러, 요청·응답 DTO
+│   ├── service/     비즈니스 로직, 트랜잭션 경계
+│   ├── domain/      엔티티, 도메인 로직
+│   ├── repository/  Spring Data JPA 리포지토리
+│   └── messaging/   audit.request 발행, audit.result 수신
+├── target/        측정 대상 URL, 정기 측정 스케줄
+├── user/          사용자
+└── common/        에러 처리, URL 검증, 공통 설정
+    └── config/      AMQP(큐·exchange·DLX 선언), JPA, OpenAPI 설정
+```
+
+- 다른 도메인의 `repository`를 직접 호출하지 않는다. 필요하면 그 도메인의 `service`를 통한다
+- 새 도메인을 추가할 때도 같은 구조를 따른다
+
+## API 규칙
+
+- 엔티티를 API 응답으로 그대로 내보내지 않는다. 요청·응답은 `web/` 안의 DTO(Java record)로 정의한다
+- 에러 응답은 Spring의 `ProblemDetail`(RFC 9457) 형식으로 통일하고, `common`의 `@RestControllerAdvice`에서 처리한다
+- 입력 검증은 Bean Validation(`@Valid`)을 쓴다
+- 엔드포인트는 `/api/v1/...` 아래에 두고, springdoc 어노테이션으로 설명을 단다
+- `@Transactional`은 service 계층에만 붙인다
+
+## DB 규칙
+
+- 스키마 변경은 항상 Flyway 마이그레이션 파일로 한다 (`src/main/resources/db/migration/V{번호}__{설명}.sql`)
+- 이미 적용된 마이그레이션 파일은 수정하지 않는다. 바꿀 게 있으면 새 버전 파일을 추가한다
+- `spring.jpa.hibernate.ddl-auto=validate`, `spring.jpa.open-in-view=false`를 유지한다
+
+## 메시징 규칙
+
+- 큐, exchange, DLX 선언은 `common/config`의 AMQP 설정 클래스 한 곳에서만 한다
+- 메시지는 Jackson으로 JSON 직렬화하고, 형식은 `packages/schema`를 따른다
+- `audit.result` 수신 시 `jobId`로 이미 저장된 결과인지 먼저 확인한다 (멱등 처리)
+
+## 그 밖의 규칙
+
+- 사용자 입력 URL은 저장 전에 `common`의 URL 검증기로 검사한다 (http/https만 허용, localhost·사설 IP·링크 로컬 차단). 워커에서도 한 번 더 검사한다
+- 정기 측정 스케줄(`@Scheduled`)에는 ShedLock을 붙여 여러 인스턴스에서 중복 실행되지 않게 한다
+- 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성한다. service 로직은 단위 테스트로 검증한다

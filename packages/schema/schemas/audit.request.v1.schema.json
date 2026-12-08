@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lighttrace:schema:audit.request:v1",
+  "title": "audit.request v1",
+  "description": "api가 audit.request 큐에 발행하는 측정 작업. worker가 소비한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "jobId", "url", "categories", "requestedAt"],
+  "properties": {
+    "version": {
+      "description": "메시지 형식 버전. 형식을 바꾸면 새 스키마 파일을 만들고 올린다.",
+      "const": 1
+    },
+    "jobId": {
+      "description": "api가 발급한 측정 작업 ID (ULID). 결과 저장의 멱등 키로 쓴다.",
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "url": {
+      "description": "측정할 페이지 주소. 스키마는 http/https 스킴만 검사하고, 사설 IP 차단 등 SSRF 검사는 api와 worker 코드에서 한다.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://",
+      "maxLength": 2048
+    },
+    "categories": {
+      "description": "측정할 Lighthouse 카테고리.",
+      "type": "array",
+      "items": {
+        "enum": ["performance", "accessibility", "best-practices", "seo"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "requestedAt": {
+      "description": "측정이 요청된 시각 (RFC 3339).",
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

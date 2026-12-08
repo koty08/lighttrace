@@ -1,0 +1,194 @@
+# LightTrace 아키텍처
+
+## 1. 개요
+
+LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정하고, 점수 추이를 추적하며,
+접근성 결과를 한국형 웹 콘텐츠 접근성 지침(KWCAG) 기준으로 풀어서 보여주는 서비스다.
+
+### 해결하려는 문제
+
+- Lighthouse 결과는 실행 시점의 스냅샷일 뿐이라, 점수가 언제 어떻게 바뀌었는지 알기 어렵다
+- 기존 모니터링 도구(DebugBear, SpeedCurve 등)는 영어권 개발자 대상이고 유료다
+- 국내에서 필요한 KWCAG 기준으로 접근성 결과를 정리해 주는 도구가 거의 없다
+
+### 차별점
+
+1. **KWCAG 매핑**: Lighthouse 접근성 항목을 KWCAG 조항에 연결해 "어느 조항을 위반했는지" 보여준다
+2. **정기 측정과 추이**: 한 번 재고 끝이 아니라 주기적으로 측정해 점수 변화를 추적한다
+
+### 범위에서 제외 (당분간)
+
+- 로그인이 필요한 페이지 측정
+- 실사용자 데이터(RUM) 수집
+- 사이트 전체 자동 크롤링
+
+## 2. 구성 요소
+
+```
+┌──────────┐     HTTP      ┌──────────────┐
+│ apps/web │ ────────────→ │   apps/api   │ ──────────┐
+│ (React)  │               │ (Spring Boot)│           │
+└──────────┘               └──────┬───────┘           │
+                                  │ ▲                 ▼
+                    audit.request │ │ audit.result ┌────────────┐
+                                  ▼ │              │ PostgreSQL │
+                           ┌────────┴─────┐        └────────────┘
+                           │   RabbitMQ   │
+                           └──────┬───────┘
+                                  │ ▲
+                                  ▼ │
+                           ┌────────┴──────┐
+                           │  apps/worker  │  × N
+                           │ (Node + Chrome│
+                           │  + Lighthouse)│
+                           └───────────────┘
+```
+
+| 구성 요소         | 역할                                                                      |
+| ----------------- | ------------------------------------------------------------------------- |
+| `apps/web`        | 측정 요청, 리포트, 점수 추이, KWCAG 위반 목록 화면                        |
+| `apps/api`        | 사용자·측정 대상·스케줄 관리, 측정 작업 발행, 결과 저장·조회              |
+| `apps/worker`     | 큐에서 작업을 받아 Lighthouse 실행, 결과 발행. 측정 외 로직은 두지 않는다 |
+| `packages/schema` | 큐 메시지 JSON Schema. api와 worker 사이의 유일한 계약                    |
+| RabbitMQ          | 측정 작업 분배, 결과 전달, 실패 작업 보관(DLQ)                            |
+| PostgreSQL        | 사용자, 측정 대상, 측정 결과 저장                                         |
+
+## 3. 측정 흐름
+
+1. 사용자가 URL로 측정을 요청하거나, 스케줄러가 정기 측정 시점에 도달한다
+2. api가 URL을 검증하고 `jobId`를 발급해 `audit.request` 큐에 발행한다
+3. worker가 작업을 하나 꺼내(prefetch 1) URL을 다시 검증한 뒤 Lighthouse를 실행한다
+4. worker가 결과를 `audit.result` 큐에 발행하고, 발행에 성공하면 원래 작업을 ack한다
+5. api가 결과를 받아 `jobId` 기준으로 멱등 저장한다
+6. 측정이 3회 실패하면 작업은 `audit.dlq`로 이동하고, api는 해당 측정을 실패로 표시한다
+
+### 메시지 예시 (초안, 확정 스키마는 `packages/schema`)
+
+```json
+// audit.request
+{
+  "version": 1,
+  "jobId": "01JF3K...",
+  "url": "https://example.com",
+  "categories": ["performance", "accessibility"],
+  "requestedAt": "2026-12-08T09:00:00Z"
+}
+
+// audit.result
+{
+  "version": 1,
+  "jobId": "01JF3K...",
+  "status": "SUCCESS",
+  "scores": { "performance": 0.82, "accessibility": 0.91 },
+  "lhr": { "...": "Lighthouse Result 원본 또는 필요한 부분" },
+  "measuredAt": "2026-12-08T09:01:12Z"
+}
+
+// audit.result (재시도해도 소용없는 실패. 일시적인 실패는 재시도 후 audit.dlq로 간다)
+{
+  "version": 1,
+  "jobId": "01JF3K...",
+  "status": "FAILED",
+  "error": { "code": "BLOCKED_URL", "message": "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다" },
+  "measuredAt": "2026-12-08T09:00:03Z"
+}
+```
+
+- `jobId`는 ULID다 (시간순 정렬이 되고 URL에 그대로 쓸 수 있다)
+- 메시지에는 정의되지 않은 필드를 넣을 수 없다. 필드를 하나 추가하는 것도 형식 변경이므로 `version`을 올린다
+
+## 4. 기술 결정
+
+각 결정은 고려한 선택지와 이유를 함께 남긴다. 결정이 바뀌면 이 섹션을 수정한다.
+
+### 4.1 Spring API + Node 측정 워커로 분리
+
+- **결정**: 비즈니스 로직은 Spring Boot, Lighthouse 측정은 별도 Node 워커가 맡는다
+- **고려한 선택지**
+  - Spring 단독 (`ProcessBuilder`로 Lighthouse CLI 실행): Chrome이 무거워 API 서버 응답에 영향을 주고, CLI 출력 파싱에 의존하게 된다
+  - Node 단독 (NestJS 등): 개발은 가장 빠르지만, Spring으로 실서비스를 운영하는 경험도 이 프로젝트의 목표에 포함된다
+- **이유**: Lighthouse는 Node 패키지라 워커는 Node가 자연스럽고, 측정 부하를 API 서버와 분리하면 워커만 독립적으로 늘릴 수 있다
+
+### 4.2 측정은 직접 실행 (PageSpeed Insights API 대신)
+
+- **결정**: 워커가 Lighthouse를 직접 실행한다
+- **고려한 선택지**: PageSpeed Insights API는 인프라 없이 바로 쓸 수 있지만, Lighthouse 설정을 바꿀 수 없고 공개 URL만 측정 가능하며 호출 할당량이 있다
+- **이유**: 측정 설정(throttling, 카테고리)을 통제해야 점수 추이를 일관되게 비교할 수 있다. MVP를 빠르게 검증해야 하면 임시로 PSI API를 쓸 수 있다
+
+### 4.3 메시지 큐는 RabbitMQ
+
+- **결정**: RabbitMQ로 측정 작업과 결과를 주고받는다
+- **고려한 선택지**
+  - BullMQ: Node 전용 포맷이라 Spring에서 작업을 발행하기 어렵다
+  - Kafka: 이벤트 스트리밍용이라 작업 큐에 맞지 않는다. 측정이 길어 컨슈머 리밸런싱 위험이 있고, 병렬성이 파티션 수에 묶이며, 재시도·DLQ를 직접 만들어야 하고, 운영 비용이 크다
+  - AWS SQS: 관리형이라 운영 부담이 없지만 AWS에 묶이고 로컬 개발에 별도 도구가 필요하다
+  - Redis Streams: 가볍지만 재시도와 죽은 워커의 작업 회수를 직접 구현해야 한다
+- **이유**: 작업 단위 ack, prefetch, DLX가 기본 제공되고, Spring AMQP와 Node amqplib 모두 지원이 좋다
+- **나중에 다시 볼 것**: 알림, 리더보드, 회귀 감지처럼 측정 완료 이벤트를 쓰는 기능이 여럿 생기면 `audit.completed` 이벤트 전파용으로 Kafka 도입을 검토한다. 작업 분배는 계속 RabbitMQ가 맡는다
+
+### 4.4 결과는 큐로 돌려받는다
+
+- **결정**: worker는 api를 직접 호출하지 않고 `audit.result` 큐에 결과를 발행한다
+- **이유**: api가 잠시 내려가 있어도 결과가 유실되지 않고, worker가 api 주소를 몰라도 된다
+
+### 4.5 API 서버 내부 구성
+
+- **결정**: Java 21 + Spring Boot 4.1.x, Gradle(Kotlin DSL), 도메인별 패키지, Spring Data JPA + Flyway, Spring AMQP, `ProblemDetail` 에러 응답, springdoc-openapi
+- **세부 결정과 이유**
+  - **Gradle (Kotlin DSL)**: Maven보다 빌드 스크립트가 간결하고, Kotlin DSL은 IDE 자동완성과 타입 검사가 된다
+  - **도메인별 패키지** (`audit`, `target`, `user`): 계층형(`controller/service/repository`를 최상위로)보다 기능 단위로 코드가 모여 있어, 도메인이 늘어나도 찾기 쉽고 나중에 분리하기도 쉽다
+  - **Spring Data JPA**: 이 서비스의 데이터는 대부분 단순 CRUD와 기간별 조회라 JPA로 충분하다. 고려한 MyBatis는 SQL을 직접 통제할 수 있지만 매핑 코드가 늘어나고, jOOQ는 이 규모에 비해 설정 부담이 크다. 점수 추이처럼 복잡한 집계 쿼리가 생기면 해당 부분만 네이티브 쿼리를 쓴다
+  - **Flyway**: 스키마 변경 이력을 SQL 파일로 남겨 재현 가능하게 한다. JPA의 `ddl-auto`로 스키마를 만들지 않는다
+  - **ProblemDetail (RFC 9457)**: Spring이 기본 지원하는 표준 에러 형식이라 별도 에러 응답 클래스를 만들 필요가 없고, 프론트에서도 일관되게 처리할 수 있다
+  - **springdoc-openapi**: 컨트롤러에서 OpenAPI 문서를 생성해 프론트 개발 시 API 계약으로 쓴다
+- 세부 규칙은 `apps/api/CLAUDE.md`
+
+### 4.6 프론트엔드 구성
+
+- **결정**: TypeScript + React + Vite SPA, TanStack Router, TanStack Query(서버 상태), Zustand(클라이언트 상태), Tailwind CSS, React Hook Form + Zod, Recharts, OpenAPI 기반 타입 생성
+- **세부 결정과 이유**
+  - **Vite SPA**: 화면 대부분이 로그인 후 쓰는 대시보드라 서버 렌더링이 필요 없다. 공개 리더보드처럼 검색 노출이 중요한 페이지가 생기면 그 부분만 별도로 검토한다
+  - **TanStack Router**: 경로, 경로 파라미터, search params까지 타입 검사가 되어 잘못된 링크를 컴파일 단계에서 잡는다. 리포트 필터와 기간을 search params에 두면 Zod로 검증된 상태를 링크로 그대로 공유할 수 있어, 리포트 공유가 핵심인 이 서비스와 잘 맞는다. 라우트 loader에서 TanStack Query 캐시를 미리 채우는 연동도 자연스럽다. React Router는 사용자층이 더 넓지만 search params 타입 안전성을 직접 챙겨야 한다
+  - **상태 위치 세 갈래**: 서버 데이터는 TanStack Query, 공유할 만한 화면 상태(필터, 기간, 정렬)는 URL search params, 나머지 UI 상태(열린 패널, 비교 대상 선택)는 Zustand에 둔다. 서버 데이터를 전역 스토어에 복사하면 동기화 문제가 생기고, 필터를 스토어에만 두면 링크로 공유할 수 없기 때문이다
+  - **측정 진행 상태는 폴링**: 측정은 수십 초~몇 분 걸리므로 `refetchInterval` 폴링으로 충분하다. 실시간성이 더 중요해지면 SSE를 검토한다
+  - **OpenAPI 타입 생성** (openapi-typescript + openapi-fetch): springdoc이 만든 문서에서 타입을 생성하면 api와 web의 타입이 어긋나지 않는다
+  - **기능별 폴더 구조**: 측정, 대상, KWCAG처럼 기능 단위로 코드를 모아 api 서버의 도메인별 패키지와 구조를 맞춘다
+  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사를 넣는다
+- 세부 규칙은 `apps/web/CLAUDE.md`
+
+## 5. 측정 신뢰성
+
+- **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. 같은 설정으로 3회 측정해 중앙값을 저장한다. 접근성 점수는 비교적 안정적이다
+- **동시 실행 금지**: Chrome을 동시에 여러 개 띄우면 서로 CPU를 빼앗아 점수가 왜곡된다. 워커 프로세스당 측정 하나만 실행하고, 처리량은 워커 수로 늘린다
+- **타임아웃**: 측정마다 타임아웃을 걸고, 초과 시 Chrome 프로세스를 확실히 종료한다
+- **중복 전달**: 큐는 최소 한 번 전달이므로 같은 결과가 두 번 올 수 있다. api는 `jobId`로 중복을 무시한다
+
+## 6. 보안
+
+- **SSRF 방어**: 사용자가 입력한 URL을 서버가 여는 구조이므로 다음을 차단한다
+  - http/https 이외의 스킴
+  - localhost, 사설 IP 대역(10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), 링크 로컬(169.254.0.0/16, 클라우드 메타데이터 주소 포함)
+  - 리다이렉트 후 최종 주소가 위 대역에 해당하는 경우
+- 검사는 api(저장 전)와 worker(측정 직전) 양쪽에서 한다
+
+## 7. 정기 측정
+
+- api의 `@Scheduled`가 측정 시점이 된 대상을 찾아 작업을 발행한다
+- api 인스턴스가 여러 개일 때 중복 발행을 막기 위해 ShedLock을 사용한다
+
+## 8. 개발 단계
+
+1. 인프라 + 메시지 스키마: docker-compose, `packages/schema`
+2. 최소 흐름: URL 하나 → 측정 1회 → DB 저장 → 조회 API
+3. 안정성: 3회 측정 중앙값, 타임아웃, DLQ, 멱등 처리, SSRF 차단
+4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
+5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
+6. 정기 측정: 스케줄링, 점수 추이 화면
+7. 배포
+
+## 9. 열린 질문
+
+- Lighthouse Result(LHR) 원본을 전부 저장할지, 필요한 필드만 저장할지 (원본은 수 MB까지 커질 수 있음)
+- KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
+- 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
+- 사용자 인증 방식

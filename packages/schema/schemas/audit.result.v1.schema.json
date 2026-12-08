@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lighttrace:schema:audit.result:v1",
+  "title": "audit.result v1",
+  "description": "worker가 audit.result 큐에 발행하는 측정 결과. api가 소비해 jobId 기준으로 멱등 저장한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "jobId", "status", "measuredAt"],
+  "properties": {
+    "version": {
+      "description": "메시지 형식 버전. 형식을 바꾸면 새 스키마 파일을 만들고 올린다.",
+      "const": 1
+    },
+    "jobId": {
+      "description": "audit.request의 jobId (ULID).",
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "status": {
+      "description": "SUCCESS: 측정 완료. FAILED: 차단된 URL처럼 재시도해도 소용없는 실패. 일시적인 실패는 결과를 발행하지 않고 재시도하다가 audit.dlq로 간다.",
+      "enum": ["SUCCESS", "FAILED"]
+    },
+    "scores": {
+      "description": "카테고리별 점수 (0~1). Lighthouse가 점수를 내지 못한 카테고리는 null.",
+      "type": "object",
+      "propertyNames": {
+        "enum": ["performance", "accessibility", "best-practices", "seo"]
+      },
+      "additionalProperties": {
+        "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }]
+      },
+      "minProperties": 1
+    },
+    "lhr": {
+      "description": "Lighthouse Result. 원본 전체를 담을지 일부만 담을지는 아직 정하지 않아 내용을 제약하지 않는다 (docs/architecture.md 9. 열린 질문).",
+      "type": "object"
+    },
+    "error": {
+      "description": "FAILED일 때 실패 원인.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "description": "기계가 읽는 실패 코드. 예: BLOCKED_URL",
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "message": {
+          "description": "사람이 읽는 실패 설명.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "measuredAt": {
+      "description": "측정이 끝난 시각 (RFC 3339).",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "SUCCESS" } }, "required": ["status"] },
+      "then": { "required": ["scores"], "properties": { "scores": true, "error": false } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "FAILED" } }, "required": ["status"] },
+      "then": {
+        "required": ["error"],
+        "properties": { "error": true, "scores": false, "lhr": false }
+      }
+    }
+  ]
+}
