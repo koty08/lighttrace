@@ -43,18 +43,25 @@ dependencies {
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// 단위 테스트(`test`)와 통합 테스트(`integrationTest`)를 JUnit 태그로 나눈다.
-// Testcontainers처럼 Docker가 필요한 테스트에는 @Tag("integration")을 붙인다.
+// 테스트를 JUnit 태그로 세 갈래로 나눈다.
+//   test            태그 없는 단위 테스트 (Docker 불필요)
+//   integrationTest @Tag("integration"): Testcontainers로 PostgreSQL·RabbitMQ를 띄우는 테스트
+//   e2eTest         @Tag("e2e"): 워커 이미지까지 띄워 실제 측정 흐름 전체를 확인하는 테스트
 val repoRoot = rootDir.resolve("../..").normalize()
 
 // 테스트가 읽는 레포의 다른 파일. 바뀌면 Gradle이 테스트를 다시 실행하도록 입력으로 선언한다
 val schemaFiles = fileTree(repoRoot.resolve("packages/schema")) {
 	include("schemas/**", "examples/**")
 }
+val workerFiles = fileTree(repoRoot) {
+	include("apps/worker/**", "packages/schema/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+			"tsconfig.base.json", ".dockerignore")
+	exclude("**/node_modules/**", "**/dist/**")
+}
 
 tasks.test {
 	useJUnitPlatform {
-		excludeTags("integration")
+		excludeTags("integration", "e2e")
 	}
 	inputs.files(schemaFiles).withPropertyName("schemaFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
@@ -72,6 +79,31 @@ val integrationTest = tasks.register<Test>("integrationTest") {
 	shouldRunAfter(tasks.test)
 }
 
+// 워커 이미지를 레포 루트 컨텍스트로 빌드한다. Docker CLI로 빌드해 .dockerignore와 레이어 캐시를 그대로 쓴다
+val workerImage = "lighttrace-worker:e2e"
+val buildWorkerImage = tasks.register<Exec>("buildWorkerImage") {
+	description = "Builds the worker Docker image used by e2eTest."
+	group = LifecycleBasePlugin.BUILD_GROUP
+	workingDir = repoRoot
+	commandLine("docker", "build", "-f", "apps/worker/Dockerfile", "-t", workerImage, ".")
+}
+
+val e2eTest = tasks.register<Test>("e2eTest") {
+	description = "Runs end-to-end tests tagged with @Tag(\"e2e\") against a real worker container."
+	group = LifecycleBasePlugin.VERIFICATION_GROUP
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("e2e")
+	}
+	dependsOn(buildWorkerImage)
+	// 이미지 빌드 결과는 Gradle이 추적하지 못하므로 worker 소스를 입력으로 둔다
+	inputs.files(workerFiles).withPropertyName("workerFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+	systemProperty("lighttrace.e2e.worker-image", workerImage)
+	failOnNoDiscoveredTests = false
+	shouldRunAfter(integrationTest)
+}
+
 tasks.check {
-	dependsOn(integrationTest)
+	dependsOn(integrationTest, e2eTest)
 }
