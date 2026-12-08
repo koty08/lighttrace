@@ -97,6 +97,20 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
 - `jobId`는 ULID다 (시간순 정렬이 되고 URL에 그대로 쓸 수 있다)
 - 메시지에는 정의되지 않은 필드를 넣을 수 없다. 필드를 하나 추가하는 것도 형식 변경이므로 `version`을 올린다
 
+### 큐 토폴로지
+
+api의 `common/config/AmqpConfig`에서만 선언한다. worker는 선언하지 않고 큐가 있는지만 확인하며, 없으면 api가 뜰 때까지 재시도한다.
+
+```
+exchange "audit" (direct, durable)
+  ├─ routing key "audit.request" → queue "audit.request"  (api 발행, worker 소비)
+  └─ routing key "audit.result"  → queue "audit.result"   (worker 발행, api 소비)
+```
+
+- 큐는 durable, 메시지는 persistent다
+- worker는 confirm 채널로 결과를 발행하고, 브로커 확인을 받은 뒤 작업을 ack한다
+- 처리에 실패한 메시지는 양쪽 모두 다시 큐에 넣지 않는다 (worker는 `nack(requeue=false)`, api는 `default-requeue-rejected=false`). 지금은 버려지고, 3단계에서 DLX를 붙이면 그대로 `audit.dlq`로 간다
+
 ## 4. 기술 결정
 
 각 결정은 고려한 선택지와 이유를 함께 남긴다. 결정이 바뀌면 이 섹션을 수정한다.
@@ -156,6 +170,32 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
   - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사를 넣는다
 - 세부 규칙은 `apps/web/CLAUDE.md`
 
+### 4.7 LHR은 요청한 카테고리의 audit만 저장
+
+- **결정**: worker가 LHR을 요청한 카테고리 기준으로 잘라 `audit.result`의 `lhr`에 담고, api는 `audit_lhr` 테이블의 jsonb 컬럼에 저장한다
+- **고려한 선택지**
+  - 점수만 저장: 가장 가볍지만 리포트에 보여줄 내용이 없고, KWCAG 매핑(5단계)에 필요한 위반 노드 정보가 남지 않는다
+  - 원본 전체 저장: 나중에 무엇이든 꺼낼 수 있지만, 대부분이 성능 trace·스크린샷 같은 쓰지 않는 데이터라 측정당 수백 KB~수 MB가 된다
+- **이유**: KWCAG 매핑과 리포트에 필요한 것은 audit별 결과와 `details`(위반 노드의 selector·snippet·explanation)다. 접근성만 재면 40KB 안팎이다
+- **잘라낸 형식** (`apps/worker/src/lighthouse/to-result.ts`)
+  ```jsonc
+  {
+    "lighthouseVersion", "fetchTime", "requestedUrl", "finalDisplayedUrl", "runWarnings",
+    "categories": { "<카테고리>": { "id", "title", "score", "auditRefs" } }, // 요청한 카테고리만
+    "categoryGroups": { ... },                                              // auditRefs가 참조하는 그룹만
+    "audits": { "<audit id>": { "id", "title", "description", "score", "scoreDisplayMode", "details" } } // auditRefs에 있는 것만
+  }
+  ```
+- `disableFullPageScreenshot`으로 전체 페이지 스크린샷은 만들지 않는다
+- `audit.result` v1 스키마는 `lhr` 내용을 제약하지 않아 버전을 올리지 않았다. 이 형식을 스키마로 고정할 때는 v2를 만든다
+- 점수는 추이 조회를 위해 `audit` 테이블에 카테고리별 컬럼으로 따로 둔다. `audit_lhr`를 분리한 것은 목록·추이 조회 때 큰 jsonb를 같이 읽지 않기 위해서다
+
+### 4.8 측정 흐름 테스트
+
+- **결정**: 테스트를 세 갈래로 나눈다. 단위(`test`), api와 실제 PostgreSQL·RabbitMQ(`integrationTest`, 테스트가 worker 역할), 실제 worker 컨테이너까지 띄운 전체 흐름(`e2eTest`)
+- **이유**: api·worker 사이의 계약은 각자 테스트로 `packages/schema`에 맞추고(api는 Java JSON Schema 검증기, worker는 Ajv), Chrome과 Lighthouse까지 실제로 이어지는지는 E2E 하나로 확인한다. E2E는 worker 이미지 빌드와 Chrome 실행 때문에 느려서 따로 실행할 수 있게 분리했다
+- E2E는 Testcontainers 네트워크 안의 nginx 컨테이너(접근성 위반을 넣은 페이지)를 측정한다. 3단계에서 SSRF 차단이 들어오면 사설망 주소가 막히므로, 테스트용 허용 설정이 필요하다
+
 ## 5. 측정 신뢰성
 
 - **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. 같은 설정으로 3회 측정해 중앙값을 저장한다. 접근성 점수는 비교적 안정적이다
@@ -181,6 +221,11 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
 1. 인프라 + 메시지 스키마: docker-compose, `packages/schema`
 2. 최소 흐름: URL 하나 → 측정 1회 → DB 저장 → 조회 API
 3. 안정성: 3회 측정 중앙값, 타임아웃, DLQ, 멱등 처리, SSRF 차단
+   - 2단계에서 최소한으로 넣은 것: 측정 타임아웃 + Chrome 종료, `jobId` 기준 멱등 저장(행 잠금 후 PENDING이 아니면 무시)
+   - 2단계에서 남긴 과제
+     - DLX 추가: 큐 인자(`x-dead-letter-exchange`)가 바뀌면 같은 이름의 기존 큐와 충돌하므로 로컬 큐를 지우고 다시 만들어야 한다
+     - DLQ로 간 작업과 발행에 실패한 작업은 api에서 PENDING으로 남는다. DLQ 소비나 오래된 PENDING 정리로 FAILED 처리한다
+     - E2E 측정 대상(사설망 nginx)을 SSRF 검사에서 허용하는 테스트 설정
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
@@ -188,7 +233,7 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
 
 ## 9. 열린 질문
 
-- Lighthouse Result(LHR) 원본을 전부 저장할지, 필요한 필드만 저장할지 (원본은 수 MB까지 커질 수 있음)
+- ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정(3단계)에서 trace나 지표 상세가 필요해지면 다시 본다
 - KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
 - 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
 - 사용자 인증 방식

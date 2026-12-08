@@ -22,7 +22,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 1단계(인프라 + 메시지 스키마)까지 끝났다. api는 Actuator 헬스체크만 있는 뼈대이고(JPA·Flyway·AMQP 의존성 아직 없음), worker는 프로세스 수명 주기만 있으며, web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 2단계(최소 흐름)까지 끝났다. `POST /api/v1/audits`로 URL 하나를 접근성 측정 1회 요청하고 `GET /api/v1/audits/{id}`로 점수와 실패한 audit을 조회한다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리)만 있고 `target`·`user`는 아직 없다. 3회 측정, DLQ, SSRF 차단, 스케줄링은 3단계 이후이고(남은 과제는 8절 3단계 항목), web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 
@@ -40,8 +40,12 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - 포맷: `pnpm format:check`, `pnpm format`
 - api (apps/api에서): `./gradlew build`, `./gradlew test`, `./gradlew bootRun`. 헬스체크는 `GET /actuator/health`
   - 테스트 하나만: `./gradlew test --tests HealthEndpointTests` (메서드까지: `--tests 'HealthEndpointTests.healthReturnsUp'`)
-  - 통합 테스트: `./gradlew integrationTest` (Docker 필요). `@Tag("integration")`이 붙은 테스트만 실행하며, `test`는 이 태그를 제외한다. `./gradlew build`(`check`)는 둘 다 실행한다
+  - 통합 테스트: `./gradlew integrationTest` (Docker 필요). `@Tag("integration")`이 붙은 테스트만 실행하며, `test`는 이 태그를 제외한다
+  - E2E: `./gradlew e2eTest` (Docker 필요). worker 이미지를 빌드한 뒤(`buildWorkerImage`) `@Tag("e2e")` 테스트로 실제 worker 컨테이너까지 띄워 측정 흐름 전체를 확인한다. 첫 실행은 Chromium 이미지 빌드로 몇 분 걸린다
+  - `./gradlew build`(`check`)는 `test`·`integrationTest`·`e2eTest`를 모두 실행한다
   - Windows PowerShell에서는 `.\gradlew.bat`
+- worker 이미지 (루트에서): `docker build -f apps/worker/Dockerfile -t lighttrace-worker .` (빌드 컨텍스트는 레포 루트)
+- 로컬에서 흐름 직접 확인: `pnpm infra:up` → apps/api에서 `./gradlew bootRun` → `pnpm --filter @lighttrace/worker dev`(로컬 Chrome 사용, Node 22.19 이상) 또는 `docker run --network lighttrace_default -e AMQP_URL=amqp://lighttrace:lighttrace@rabbitmq:5672 lighttrace-worker` → `curl -X POST localhost:8080/api/v1/audits -H "Content-Type: application/json" -d '{"url":"https://example.com"}'` 후 응답의 `Location`을 GET. API 문서는 http://localhost:8080/swagger-ui.html
 - web 명령은 스캐폴딩 후 추가한다
 - git pre-commit 훅: lefthook(`lefthook.yml`, 스크립트는 `scripts/git-hooks/`)이고 `pnpm install` 때 설치된다. 금지 파일(`.env*`, `*.pem`, `*.key`, `application-local.*`)과 5MB 초과 파일을 막고, gitleaks로 비밀값을 검사하며(설치 안 됐으면 안내만 출력), 스테이징된 ts/tsx에 Prettier 검사와 ESLint를 돌린다. 커밋 없이 실행: `pnpm exec lefthook run pre-commit`
 
