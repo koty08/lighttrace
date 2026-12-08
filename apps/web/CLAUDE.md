@@ -20,7 +20,8 @@
 
 - 개발 서버: `pnpm dev`
 - 빌드: `pnpm build`
-- 테스트: `pnpm test`
+- 테스트: `pnpm test` (`vitest run`, watch 없이 1회 실행)
+- 타입 검사: `pnpm typecheck`
 - 린트: `pnpm lint`
 - API 타입 재생성: `pnpm gen:api` (api 서버가 떠 있어야 함)
 
