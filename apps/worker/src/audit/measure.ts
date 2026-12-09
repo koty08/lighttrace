@@ -14,6 +14,8 @@ const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 export interface MeasureDeps {
   /** Lighthouse 1회 실행. 실패하면 던진다 ({@link AuditFailedError}) */
   runAudit: (url: string, categories: readonly Category[]) => Promise<Result>;
+  /** 열어도 되는 주소인지 검사한다. 아니면 던진다 (src/url/url-guard.ts) */
+  checkUrl: (url: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -39,7 +41,11 @@ export async function measure(request: AuditRequestV1, deps: MeasureDeps): Promi
   let failures = 0;
   for (;;) {
     try {
+      // 실행마다 다시 검사한다. DNS 응답이 바뀌었을 수 있다
+      await deps.checkUrl(request.url);
       const lhr = await deps.runAudit(request.url, request.categories);
+      // 리다이렉트로 내부망에 닿았으면 결과(페이지 내용이 담긴 LHR)를 버린다
+      await deps.checkUrl(lhr.mainDocumentUrl ?? lhr.finalDisplayedUrl);
       return toSuccessResult(request, lhr, now());
     } catch (e) {
       const failure = toFailure(e);

@@ -25,7 +25,11 @@ function runAuditSequence(...outcomes: (Result | Error)[]) {
   return fn;
 }
 
+/** 모든 주소를 허용하는 URL 검사 */
+const checkUrl = vi.fn(() => Promise.resolve());
+
 beforeEach(() => {
+  checkUrl.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -33,7 +37,7 @@ describe("measure", () => {
   it("returns SUCCESS on the first successful run", async () => {
     const runAudit = runAuditSequence(sampleLhr());
 
-    const result = await measure(request, { runAudit, now });
+    const result = await measure(request, { runAudit, checkUrl, now });
 
     expect(result).toMatchObject({ status: "SUCCESS", scores: { accessibility: 0.78 } });
     expect(runAudit).toHaveBeenCalledTimes(1);
@@ -47,7 +51,7 @@ describe("measure", () => {
       sampleLhr(),
     );
 
-    const result = await measure(request, { runAudit, now });
+    const result = await measure(request, { runAudit, checkUrl, now });
 
     expect(result.status).toBe("SUCCESS");
     expect(runAudit).toHaveBeenCalledTimes(3);
@@ -60,7 +64,7 @@ describe("measure", () => {
       new AuditFailedError("ERRORED_DOCUMENT_REQUEST", "status code 500"),
     );
 
-    const result = await measure(request, { runAudit, now });
+    const result = await measure(request, { runAudit, checkUrl, now });
 
     expect(result).toEqual(
       toFailedResult(request, "ERRORED_DOCUMENT_REQUEST", "status code 500", now()),
@@ -72,7 +76,7 @@ describe("measure", () => {
   it("does not retry a non-retryable failure", async () => {
     const runAudit = runAuditSequence(new AuditFailedError("BLOCKED_URL", "blocked", false));
 
-    const result = await measure(request, { runAudit, now });
+    const result = await measure(request, { runAudit, checkUrl, now });
 
     expect(result).toMatchObject({ status: "FAILED", error: { code: "BLOCKED_URL" } });
     expect(runAudit).toHaveBeenCalledTimes(1);
@@ -80,10 +84,12 @@ describe("measure", () => {
 
   it("reports unexpected errors and invalid codes as UNEXPECTED_ERROR", async () => {
     const unexpected = await measure(request, {
+      checkUrl,
       runAudit: runAuditSequence(new Error("a"), new Error("b"), new Error("Chrome died")),
       now,
     });
     const invalidCode = await measure(request, {
+      checkUrl,
       runAudit: runAuditSequence(new AuditFailedError("lowercase-code", "bad code", false)),
       now,
     });
@@ -96,6 +102,7 @@ describe("measure", () => {
 
   it("fills an empty error message with the code", async () => {
     const result = await measure(request, {
+      checkUrl,
       runAudit: runAuditSequence(new AuditFailedError("BLOCKED_URL", "", false)),
       now,
     });
@@ -103,6 +110,46 @@ describe("measure", () => {
     // error.message는 스키마상 minLength 1이다
     expect(result).toMatchObject({ error: { code: "BLOCKED_URL", message: "BLOCKED_URL" } });
     expect(() => assertAuditResult(result)).not.toThrow();
+  });
+});
+
+describe("measure with URL checks", () => {
+  const blockedUrl = new AuditFailedError("BLOCKED_URL", "blocked", false);
+
+  it("checks the requested URL and the final URL of each run", async () => {
+    const lhr = { ...sampleLhr(), mainDocumentUrl: "https://www.example.com/" };
+
+    const result = await measure(request, { runAudit: runAuditSequence(lhr), checkUrl, now });
+
+    expect(result.status).toBe("SUCCESS");
+    expect(checkUrl.mock.calls).toEqual([[request.url], ["https://www.example.com/"]]);
+  });
+
+  it("does not run Lighthouse when the requested URL is blocked", async () => {
+    const runAudit = runAuditSequence();
+
+    const result = await measure(request, {
+      runAudit,
+      checkUrl: () => Promise.reject(blockedUrl),
+      now,
+    });
+
+    expect(result).toMatchObject({ status: "FAILED", error: { code: "BLOCKED_URL" } });
+    expect(runAudit).not.toHaveBeenCalled();
+  });
+
+  it("discards the result when a redirect ends on a blocked address", async () => {
+    const lhr = { ...sampleLhr(), mainDocumentUrl: "http://169.254.169.254/" };
+    const runAudit = runAuditSequence(lhr);
+
+    const result = await measure(request, {
+      runAudit,
+      checkUrl: (url) => (url === request.url ? Promise.resolve() : Promise.reject(blockedUrl)),
+      now,
+    });
+
+    expect(result).toEqual(toFailedResult(request, "BLOCKED_URL", "blocked", now()));
+    expect(runAudit).toHaveBeenCalledTimes(1);
   });
 });
 
