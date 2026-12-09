@@ -80,6 +80,8 @@ class AuditFlowE2ETests {
 				.withNetworkAliases("target-site")
 				.withCopyFileToContainer(MountableFile.forClasspathResource("e2e/site/index.html"),
 						"/usr/share/nginx/html/index.html")
+				.withCopyFileToContainer(MountableFile.forClasspathResource("e2e/site/default.conf"),
+						"/etc/nginx/conf.d/default.conf")
 				.waitingFor(Wait.forHttp("/"));
 		}
 
@@ -118,17 +120,9 @@ class AuditFlowE2ETests {
 
 	@Test
 	void auditsPageThroughRealWorker() {
-		var created = mvc.post()
-			.uri("/api/v1/audits")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"url\": \"http://target-site/\"}")
-			.exchange();
-		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
-		String id = jsonMapper.readTree(created.getResponse().getContentAsByteArray()).path("id").asString();
+		String id = requestAudit("http://target-site/");
 
-		JsonNode audit = await().atMost(Duration.ofMinutes(3))
-			.pollInterval(Duration.ofSeconds(2))
-			.until(() -> getAudit(id), a -> !a.path("status").asString().equals("PENDING"));
+		JsonNode audit = awaitFinished(id);
 
 		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
 		assertThat(audit.path("scores").path("accessibility").asDouble()).isGreaterThanOrEqualTo(0).isLessThan(1);
@@ -143,6 +137,34 @@ class AuditFlowE2ETests {
 		assertThat(jdbc.queryForObject("select lhr ->> 'finalDisplayedUrl' from audit_lhr where audit_id = ?",
 				String.class, id))
 			.isEqualTo("http://target-site/");
+	}
+
+	@Test
+	void pageThatKeepsFailingEndsAsFailedWithLighthouseError() {
+		String id = requestAudit("http://target-site/broken");
+
+		JsonNode audit = awaitFinished(id);
+
+		// worker가 같은 작업 안에서 세 번 실행한 뒤 Lighthouse의 원인 코드를 담아 FAILED로 보낸다
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("ERRORED_DOCUMENT_REQUEST");
+		assertThat(worker.getLogs()).contains("(3/3) ERRORED_DOCUMENT_REQUEST");
+	}
+
+	private String requestAudit(String url) {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"" + url + "\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		return jsonMapper.readTree(created.getResponse().getContentAsByteArray()).path("id").asString();
+	}
+
+	private JsonNode awaitFinished(String id) {
+		return await().atMost(Duration.ofMinutes(3))
+			.pollInterval(Duration.ofSeconds(2))
+			.until(() -> getAudit(id), a -> !a.path("status").asString().equals("PENDING"));
 	}
 
 	private JsonNode getAudit(String id) {
