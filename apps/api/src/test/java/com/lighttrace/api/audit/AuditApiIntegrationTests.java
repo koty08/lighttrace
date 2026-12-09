@@ -6,6 +6,9 @@ import static org.awaitility.Awaitility.await;
 import com.lighttrace.api.MessageSchemas;
 import com.lighttrace.api.TestcontainersConfiguration;
 import com.lighttrace.api.common.config.AmqpConfig;
+import com.rabbitmq.client.Channel;
+import com.rabbitmq.client.Connection;
+import com.rabbitmq.client.GetResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -63,6 +67,9 @@ class AuditApiIntegrationTests {
 
 	@Autowired
 	private AmqpAdmin amqpAdmin;
+
+	@Autowired
+	private CachingConnectionFactory connectionFactory;
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -147,6 +154,66 @@ class AuditApiIntegrationTests {
 	}
 
 	@Test
+	void failedResultAfterWorkerRetriesKeepsErrorCode() {
+		String id = createAudit();
+		String json = """
+				{"version": 1, "jobId": "%s", "status": "FAILED",
+				 "error": {"code": "TIMEOUT", "message": "측정이 120000ms 안에 끝나지 않았습니다"},
+				 "measuredAt": "2026-12-08T09:07:00Z"}
+				""".formatted(id);
+		MessageSchemas.assertValid("audit.result", json);
+
+		publishResult(json);
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("TIMEOUT");
+	}
+
+	@Test
+	void rejectedRequestIsDeadLetteredAndMarksAuditFailed() throws Exception {
+		String id = createAuditWithoutReceiving();
+
+		// worker가 처리할 수 없는 작업을 nack(requeue=false)한 경우
+		withChannel(channel -> {
+			GetResponse delivery = awaitRequest(channel);
+			channel.basicNack(delivery.getEnvelope().getDeliveryTag(), false, false);
+		});
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("MEASUREMENT_ABORTED");
+	}
+
+	@Test
+	void requestReturnedRepeatedlyIsDeadLetteredAfterDeliveryLimit() throws Exception {
+		String id = createAuditWithoutReceiving();
+
+		// worker가 ack하지 못하고 죽으면(채널이 닫히면) 작업이 큐로 돌아온다. delivery-limit 2면 세 번까지 전달된다
+		for (int delivery = 1; delivery <= AmqpConfig.DELIVERY_LIMIT + 1; delivery++) {
+			assertThat(getAudit(id).path("status").asString()).as("before delivery %d", delivery)
+				.isEqualTo("PENDING");
+			withChannel(channel -> awaitRequest(channel));
+		}
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("MEASUREMENT_ABORTED");
+		assertThat(amqpAdmin.getQueueInfo(AmqpConfig.REQUEST_QUEUE).getMessageCount()).isZero();
+	}
+
+	@Test
+	void invalidResultIsDeadLetteredAndMarksAuditFailed() {
+		String id = createAudit();
+
+		publishResult("{\"version\": 2, \"jobId\": \"" + id + "\"}");
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("RESULT_REJECTED");
+	}
+
+	@Test
 	void listenerKeepsWorkingAfterUnknownOrInvalidResults() {
 		// 없는 jobId, 지원하지 않는 버전, JSON이 아닌 본문
 		publishResult(successResult("01JF3K8Z5Q9X7V2M4N6P8R0T1W", 0.9, null));
@@ -176,6 +243,42 @@ class AuditApiIntegrationTests {
 		String id = json(created.getResponse().getContentAsByteArray()).path("id").asString();
 		receiveRequest();
 		return id;
+	}
+
+	private String createAuditWithoutReceiving() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		return json(created.getResponse().getContentAsByteArray()).path("id").asString();
+	}
+
+	/** 수동 ack 채널에서 audit.request 하나를 받는다. ack하지 않은 채 채널이 닫히면 큐로 돌아간다 */
+	private static GetResponse awaitRequest(Channel channel) {
+		GetResponse delivery = await().atMost(TIMEOUT).until(() -> channel.basicGet(AmqpConfig.REQUEST_QUEUE, false),
+				response -> response != null);
+		MessageSchemas.assertValid("audit.request", new String(delivery.getBody(), StandardCharsets.UTF_8));
+		return delivery;
+	}
+
+	/**
+	 * worker처럼 별도 연결을 열어 쓰고, 끝나면 닫는다. Spring의 캐시 연결은 close()해도 실제로 닫히지 않아 ack하지 않은
+	 * 메시지가 돌아가지 않으므로, RabbitMQ 클라이언트 연결을 직접 쓴다.
+	 */
+	private void withChannel(ChannelCallback callback) throws Exception {
+		try (Connection connection = connectionFactory.getRabbitConnectionFactory().newConnection();
+				Channel channel = connection.createChannel()) {
+			callback.run(channel);
+		}
+	}
+
+	@FunctionalInterface
+	private interface ChannelCallback {
+
+		void run(Channel channel) throws Exception;
+
 	}
 
 	private String receiveRequest() {

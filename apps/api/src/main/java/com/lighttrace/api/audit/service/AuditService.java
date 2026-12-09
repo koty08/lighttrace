@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +30,9 @@ public class AuditService {
 
 	/** 2단계에서는 접근성만 측정한다 */
 	static final List<String> CATEGORIES = List.of(Audit.ACCESSIBILITY);
+
+	/** audit.request 발행 실패 (브로커 연결 실패, 확인 거부·시간 초과) */
+	public static final String PUBLISH_FAILED = "PUBLISH_FAILED";
 
 	/** 점수가 0~1로 나오는 audit. informative·manual·notApplicable은 통과/실패가 없다 */
 	private static final Set<String> SCORED_DISPLAY_MODES = Set.of("binary", "numeric", "metricSavings");
@@ -93,6 +97,16 @@ public class AuditService {
 			}
 			case AuditResult.Failed f -> audit.fail(f.errorCode(), f.errorMessage(), f.measuredAt());
 		}
+	}
+
+	/**
+	 * audit.request 발행에 실패한 측정을 FAILED로 바꾼다. 요청 트랜잭션이 커밋된 뒤(AFTER_COMMIT)에 불리므로 새 트랜잭션에서
+	 * 실행해야 한다. 기존 트랜잭션에 합류하면 이미 끝난 트랜잭션이라 변경이 커밋되지 않는다.
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void failPublish(String jobId) {
+		applyResult(new AuditResult.Failed(jobId, PUBLISH_FAILED, "측정 작업을 보내지 못했습니다. 다시 요청해 주세요",
+				Instant.now()));
 	}
 
 	/** LHR에서 통과하지 못한 audit을 카테고리 내 가중치가 큰 순서로 뽑는다 */

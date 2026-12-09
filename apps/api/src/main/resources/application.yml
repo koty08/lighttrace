@@ -16,9 +16,11 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_DEFAULT_USER:lighttrace}
     password: ${RABBITMQ_DEFAULT_PASS:lighttrace}
+    # audit.request 발행 후 브로커 확인을 기다린다 (AuditRequestPublisher)
+    publisher-confirm-type: simple
     listener:
       simple:
-        # 처리에 실패한 메시지를 다시 큐에 넣지 않는다 (무한 재전달 방지). DLX를 붙이면 audit.dlq로 간다
+        # 처리에 실패한 메시지를 다시 큐에 넣지 않는다 (무한 재전달 방지). 거부된 메시지는 audit.dlq로 간다
         default-requeue-rejected: false
 
 management:
