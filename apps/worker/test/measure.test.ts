@@ -1,6 +1,6 @@
 import type { Result } from "lighthouse";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_FAILURES, measure } from "../src/audit/measure.js";
+import { MAX_FAILURES, measure, requiredRuns } from "../src/audit/measure.js";
 import { AuditFailedError } from "../src/lighthouse/run-audit.js";
 import { toFailedResult } from "../src/lighthouse/to-result.js";
 import { assertAuditResult, type AuditRequestV1 } from "../src/messages.js";
@@ -37,7 +37,7 @@ describe("measure", () => {
   it("returns SUCCESS on the first successful run", async () => {
     const runAudit = runAuditSequence(sampleLhr());
 
-    const result = await measure(request, { runAudit, checkUrl, now });
+    const result = await measure(request, { runAudit, checkUrl, performanceRuns: 3, now });
 
     expect(result).toMatchObject({ status: "SUCCESS", scores: { accessibility: 0.78 } });
     expect(runAudit).toHaveBeenCalledTimes(1);
@@ -51,7 +51,7 @@ describe("measure", () => {
       sampleLhr(),
     );
 
-    const result = await measure(request, { runAudit, checkUrl, now });
+    const result = await measure(request, { runAudit, checkUrl, performanceRuns: 3, now });
 
     expect(result.status).toBe("SUCCESS");
     expect(runAudit).toHaveBeenCalledTimes(3);
@@ -64,7 +64,7 @@ describe("measure", () => {
       new AuditFailedError("ERRORED_DOCUMENT_REQUEST", "status code 500"),
     );
 
-    const result = await measure(request, { runAudit, checkUrl, now });
+    const result = await measure(request, { runAudit, checkUrl, performanceRuns: 3, now });
 
     expect(result).toEqual(
       toFailedResult(request, "ERRORED_DOCUMENT_REQUEST", "status code 500", now()),
@@ -76,7 +76,7 @@ describe("measure", () => {
   it("does not retry a non-retryable failure", async () => {
     const runAudit = runAuditSequence(new AuditFailedError("BLOCKED_URL", "blocked", false));
 
-    const result = await measure(request, { runAudit, checkUrl, now });
+    const result = await measure(request, { runAudit, checkUrl, performanceRuns: 3, now });
 
     expect(result).toMatchObject({ status: "FAILED", error: { code: "BLOCKED_URL" } });
     expect(runAudit).toHaveBeenCalledTimes(1);
@@ -86,11 +86,13 @@ describe("measure", () => {
     const unexpected = await measure(request, {
       checkUrl,
       runAudit: runAuditSequence(new Error("a"), new Error("b"), new Error("Chrome died")),
+      performanceRuns: 3,
       now,
     });
     const invalidCode = await measure(request, {
       checkUrl,
       runAudit: runAuditSequence(new AuditFailedError("lowercase-code", "bad code", false)),
+      performanceRuns: 3,
       now,
     });
 
@@ -104,6 +106,7 @@ describe("measure", () => {
     const result = await measure(request, {
       checkUrl,
       runAudit: runAuditSequence(new AuditFailedError("BLOCKED_URL", "", false)),
+      performanceRuns: 3,
       now,
     });
 
@@ -113,13 +116,99 @@ describe("measure", () => {
   });
 });
 
+/** 성능 점수만 다른 LHR */
+function lhrWithPerformance(score: number | null, fetchTime = "2026-12-08T09:01:10.000Z"): Result {
+  const lhr = sampleLhr();
+  lhr.categories.performance!.score = score;
+  lhr.fetchTime = fetchTime;
+  return lhr;
+}
+
+describe("measure with performance", () => {
+  const performanceRequest: AuditRequestV1 = {
+    ...request,
+    categories: ["performance", "accessibility"],
+  };
+
+  it("runs once when performance is not requested", () => {
+    expect(requiredRuns(["accessibility"], 3)).toBe(1);
+    expect(requiredRuns(["performance", "accessibility"], 3)).toBe(3);
+  });
+
+  it("stores the scores and LHR of the median performance run", async () => {
+    const runAudit = runAuditSequence(
+      lhrWithPerformance(0.9, "run-1"),
+      lhrWithPerformance(0.5, "run-2"),
+      lhrWithPerformance(0.7, "run-3"),
+    );
+
+    const result = await measure(performanceRequest, {
+      runAudit,
+      checkUrl,
+      performanceRuns: 3,
+      now,
+    });
+
+    expect(runAudit).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({
+      status: "SUCCESS",
+      scores: { performance: 0.7, accessibility: 0.78 },
+      lhr: { fetchTime: "run-3" },
+    });
+  });
+
+  it("keeps collecting runs while failures stay within the budget", async () => {
+    const runAudit = runAuditSequence(
+      lhrWithPerformance(0.6),
+      new AuditFailedError("TIMEOUT", "too slow"),
+      lhrWithPerformance(0.8),
+      new AuditFailedError("PAGE_HUNG", "hung"),
+      lhrWithPerformance(0.7),
+    );
+
+    const result = await measure(performanceRequest, {
+      runAudit,
+      checkUrl,
+      performanceRuns: 3,
+      now,
+    });
+
+    expect(runAudit).toHaveBeenCalledTimes(5);
+    expect(result).toMatchObject({ status: "SUCCESS", scores: { performance: 0.7 } });
+  });
+
+  it(`fails when failures reach ${MAX_FAILURES} even after some successful runs`, async () => {
+    const runAudit = runAuditSequence(
+      lhrWithPerformance(0.6),
+      new AuditFailedError("TIMEOUT", "1"),
+      lhrWithPerformance(0.8),
+      new AuditFailedError("TIMEOUT", "2"),
+      new AuditFailedError("PAGE_HUNG", "3"),
+    );
+
+    const result = await measure(performanceRequest, {
+      runAudit,
+      checkUrl,
+      performanceRuns: 3,
+      now,
+    });
+
+    expect(result).toMatchObject({ status: "FAILED", error: { code: "PAGE_HUNG" } });
+  });
+});
+
 describe("measure with URL checks", () => {
   const blockedUrl = new AuditFailedError("BLOCKED_URL", "blocked", false);
 
   it("checks the requested URL and the final URL of each run", async () => {
     const lhr = { ...sampleLhr(), mainDocumentUrl: "https://www.example.com/" };
 
-    const result = await measure(request, { runAudit: runAuditSequence(lhr), checkUrl, now });
+    const result = await measure(request, {
+      runAudit: runAuditSequence(lhr),
+      checkUrl,
+      performanceRuns: 3,
+      now,
+    });
 
     expect(result.status).toBe("SUCCESS");
     expect(checkUrl.mock.calls).toEqual([[request.url], ["https://www.example.com/"]]);
@@ -131,6 +220,7 @@ describe("measure with URL checks", () => {
     const result = await measure(request, {
       runAudit,
       checkUrl: () => Promise.reject(blockedUrl),
+      performanceRuns: 3,
       now,
     });
 
@@ -145,6 +235,7 @@ describe("measure with URL checks", () => {
     const result = await measure(request, {
       runAudit,
       checkUrl: (url) => (url === request.url ? Promise.resolve() : Promise.reject(blockedUrl)),
+      performanceRuns: 3,
       now,
     });
 
