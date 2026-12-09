@@ -133,6 +133,10 @@ class AuditFlowE2ETests {
 
 		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
 		assertThat(audit.path("scores").path("accessibility").asDouble()).isGreaterThanOrEqualTo(0).isLessThan(1);
+		assertThat(audit.path("scores").path("performance").isNumber()).isTrue();
+		assertThat(audit.path("scores").path("performance").asDouble()).isBetween(0.0, 1.0);
+		// performance를 요청하면 worker가 세 번 재서 성능 점수가 가운데인 실행을 보낸다
+		assertThat(worker.getLogs()).contains("(3/3) performance=");
 		assertThat(audit.path("audits").findValuesAsString("id")).contains("image-alt", "button-name",
 				"html-has-lang");
 		// 위반 노드 정보(details)가 LHR과 함께 저장된다
@@ -144,6 +148,17 @@ class AuditFlowE2ETests {
 		assertThat(jdbc.queryForObject("select lhr ->> 'finalDisplayedUrl' from audit_lhr where audit_id = ?",
 				String.class, id))
 			.isEqualTo("http://target-site/");
+		// 지표 값은 남기고, hidden 그룹(filmstrip 등)의 details는 버린다
+		assertThat(jdbc.queryForObject(
+				"select lhr -> 'audits' -> 'largest-contentful-paint' ->> 'numericValue' from audit_lhr where audit_id = ?",
+				Double.class, id))
+			.isPositive();
+		assertThat(jdbc.queryForObject("select lhr -> 'audits' -> 'screenshot-thumbnails' ->> 'id' from audit_lhr"
+				+ " where audit_id = ?", String.class, id))
+			.isEqualTo("screenshot-thumbnails");
+		assertThat(jdbc.queryForObject("select lhr -> 'audits' -> 'screenshot-thumbnails' -> 'details' is null"
+				+ " from audit_lhr where audit_id = ?", Boolean.class, id))
+			.isTrue();
 	}
 
 	@Test
