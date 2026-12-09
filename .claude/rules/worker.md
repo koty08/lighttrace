@@ -13,4 +13,4 @@ paths:
 - `nack(requeue=false)`(→ `audit.dlq`)는 형식이 잘못된 메시지나 예상하지 못한 오류처럼 처리 자체를 못 한 경우에만 쓴다
 - 한 워커 프로세스는 동시에 측정 하나만 실행한다 (동시 실행 시 성능 점수가 왜곡됨)
 - 성능 점수는 같은 설정으로 3회 측정해 중앙값을 저장한다. throttling 설정은 `src/config`의 기본값만 사용한다
-- 측정 전 URL 검사: http/https만 허용, localhost·사설 IP 대역·링크 로컬(169.254.0.0/16) 차단, 리다이렉트 후 최종 주소도 다시 검사
+- 측정 전 URL 검사: http/https만 허용, localhost·사설 IP 대역·링크 로컬(169.254.0.0/16) 차단, 리다이렉트 후 최종 주소도 다시 검사 (`src/url/url-guard.ts`, `measure`가 실행마다 호출). 차단 기준은 api의 `PublicUrlPolicy`와 같게 유지한다

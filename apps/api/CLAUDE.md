@@ -63,7 +63,8 @@ com.lighttrace.api
 
 ## 그 밖의 규칙
 
-- 사용자 입력 URL은 저장 전에 `common`의 URL 검증기로 검사한다 (http/https만 허용, localhost·사설 IP·링크 로컬 차단). 워커에서도 한 번 더 검사한다
+- 사용자 입력 URL은 저장 전에 `common/url`의 `@PublicUrl`로 검사한다 (http/https만 허용, localhost·사설 IP·링크 로컬 차단, 기준은 `PublicUrlPolicy`). 워커에서도 한 번 더 검사하므로 차단 기준을 바꾸면 `apps/worker/src/url/url-guard.ts`와 양쪽 테스트 케이스도 함께 바꾼다
+- `@WebMvcTest`에서 `@PublicUrl`이 붙은 요청을 다루면 `@Import(UrlPolicyConfig.class)`와 `@MockitoBean HostResolver`로 DNS를 대체한다. 통합 테스트는 측정 대상 호스트를 `lighttrace.url-policy.allowed-hosts`에 넣는다
 - 정기 측정 스케줄(`@Scheduled`)에는 ShedLock을 붙여 여러 인스턴스에서 중복 실행되지 않게 한다
 - 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성하고 클래스에 `@Tag("integration")`을 붙인다. 공용 컨테이너 설정은 `TestcontainersConfiguration`을 `@Import`한다. 태그가 없으면 `test` 태스크와 Stop 훅에서 Docker를 찾다가 실패한다. service 로직은 단위 테스트로 검증한다
 - 실제 worker 컨테이너가 필요한 테스트는 `@Tag("e2e")`를 붙인다 (`AuditFlowE2ETests` 참고)

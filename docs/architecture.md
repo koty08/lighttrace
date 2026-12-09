@@ -199,7 +199,7 @@ exchange "audit.dlx" (direct, durable)
 
 - **결정**: 테스트를 세 갈래로 나눈다. 단위(`test`), api와 실제 PostgreSQL·RabbitMQ(`integrationTest`, 테스트가 worker 역할), 실제 worker 컨테이너까지 띄운 전체 흐름(`e2eTest`)
 - **이유**: api·worker 사이의 계약은 각자 테스트로 `packages/schema`에 맞추고(api는 Java JSON Schema 검증기, worker는 Ajv), Chrome과 Lighthouse까지 실제로 이어지는지는 E2E 하나로 확인한다. E2E는 worker 이미지 빌드와 Chrome 실행 때문에 느려서 따로 실행할 수 있게 분리했다
-- E2E는 Testcontainers 네트워크 안의 nginx 컨테이너(접근성 위반을 넣은 페이지)를 측정한다. 3단계에서 SSRF 차단이 들어오면 사설망 주소가 막히므로, 테스트용 허용 설정이 필요하다
+- E2E는 Testcontainers 네트워크 안의 nginx 컨테이너(접근성 위반을 넣은 페이지)를 측정한다. 사설망 주소라 SSRF 검사에 걸리므로, api(`lighttrace.url-policy.allowed-hosts`)와 worker(`URL_ALLOWED_HOSTS`) 모두 그 호스트 이름 `target-site`만 허용한다 (6절)
 
 ### 4.9 측정 재시도는 worker 안에서, DLQ는 처리하지 못한 메시지용
 
@@ -208,7 +208,7 @@ exchange "audit.dlx" (direct, durable)
   - 브로커에서 재시도 (worker가 `nack(requeue=true)`, quorum queue의 delivery-limit을 넘으면 DLQ): 다른 worker가 재시도할 수 있지만, DLQ에는 요청 메시지만 남아 사용자에게 실패 원인을 보여줄 수 없다. 측정 실패는 대부분 대상 페이지 쪽 문제라 worker를 바꿔도 결과가 비슷하다
 - **이유**: 실패 원인(`ERRORED_DOCUMENT_REQUEST`, `PAGE_HUNG` 등)이 리포트 화면까지 전달된다. delivery-limit은 그대로 두어 크래시가 반복되는 메시지가 무한히 재전달되지 않게 한다
 - **에러 코드** (`audit.result`의 `error.code`, `audit.error_code`)
-  - worker: Lighthouse `runtimeError` 코드 그대로, `TIMEOUT`(측정 1회 제한 시간 초과), `NO_RESULT`, `UNEXPECTED_ERROR`(Chrome 실행 실패 등)
+  - worker: Lighthouse `runtimeError` 코드 그대로, `TIMEOUT`(측정 1회 제한 시간 초과), `NO_RESULT`, `UNEXPECTED_ERROR`(Chrome 실행 실패 등), `BLOCKED_URL`(SSRF 검사에 걸림, 재시도 안 함), `DNS_FAILURE`(호스트를 해석하지 못함)
   - api: `MEASUREMENT_ABORTED`(요청이 `audit.dlq`로 감), `RESULT_REJECTED`(결과가 `audit.dlq`로 감), `PUBLISH_FAILED`(요청 발행 실패)
 - `audit.result` v1 스키마의 status 설명에는 "FAILED는 재시도해도 소용없는 실패"라고 적혀 있지만, 이제 재시도를 마친 실패도 FAILED로 보낸다. 필드와 값의 형식은 그대로라 버전을 올리지 않았다 (`packages/schema/README.md`)
 
@@ -223,9 +223,18 @@ exchange "audit.dlx" (direct, durable)
 
 - **SSRF 방어**: 사용자가 입력한 URL을 서버가 여는 구조이므로 다음을 차단한다
   - http/https 이외의 스킴
-  - localhost, 사설 IP 대역(10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), 링크 로컬(169.254.0.0/16, 클라우드 메타데이터 주소 포함)
-  - 리다이렉트 후 최종 주소가 위 대역에 해당하는 경우
-- 검사는 api(저장 전)와 worker(측정 직전) 양쪽에서 한다
+  - `localhost`, `*.localhost`
+  - 호스트가 해석되는 주소 중 하나라도 다음 대역이면 차단: `0.0.0.0/8`, `127.0.0.0/8`, 사설 대역(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), 링크 로컬(`169.254.0.0/16`, 클라우드 메타데이터 주소 포함), 멀티캐스트, `::`, `::1`, `fc00::/7`, `fe80::/10`. IPv4-mapped IPv6(`::ffff:a.b.c.d`)는 IPv4 기준으로 검사한다
+  - 리다이렉트 후 최종 주소가 위에 해당하는 경우
+- **검사 위치**
+  - api: 저장 전, `CreateAuditRequest.url`의 `@PublicUrl`(`common/url/PublicUrlPolicy`). 막히면 400(`errors.url`), 해석되지 않는 호스트도 400이다
+  - worker: 측정마다 실행 직전에 요청 주소를, 실행 후에 `mainDocumentUrl`(리다이렉트 후 주소)을 검사한다(`src/url/url-guard.ts`). 막히면 LHR을 버리고 `BLOCKED_URL` FAILED 결과를 재시도 없이 보낸다
+  - 두 구현은 같은 케이스 목록으로 테스트한다 (`PublicUrlPolicyTests`, `url-guard.test.ts`)
+- **허용 목록**: api `lighttrace.url-policy.allowed-hosts`, worker `URL_ALLOWED_HOSTS`(쉼표 구분)에 있는 호스트 이름은 검사를 건너뛴다. 기본값은 비어 있고, E2E처럼 사설망 대상을 측정해야 하는 테스트에서만 쓴다. 로컬에서 내 컴퓨터의 사이트를 재 보려면 양쪽에 그 호스트를 넣는다
+- **한계**: 애플리케이션 수준의 검사라 다음은 막지 못한다. 7단계(배포)에서 worker의 송신 트래픽을 네트워크 정책으로 막아 보완한다
+  - 리다이렉트 후 검사는 사후 검사다. 내부 주소로 가는 요청은 이미 나갔고, 결과(페이지 내용)만 버린다
+  - 페이지가 불러오는 하위 리소스(이미지, 스크립트 등)의 주소는 검사하지 않는다
+  - 검사와 Chrome의 접속 사이에 DNS 응답이 바뀌는 경우(DNS rebinding)
 
 ## 7. 정기 측정
 
@@ -238,9 +247,10 @@ exchange "audit.dlx" (direct, durable)
 2. 최소 흐름: URL 하나 → 측정 1회 → DB 저장 → 조회 API
 3. 안정성: 3회 측정 중앙값, 타임아웃, DLQ, 멱등 처리, SSRF 차단
    - 2단계에서 최소한으로 넣은 것: 측정 타임아웃 + Chrome 종료, `jobId` 기준 멱등 저장(행 잠금 후 PENDING이 아니면 무시)
-   - 끝난 것: worker 안의 재시도와 FAILED 결과 발행, DLX·`audit.dlq`와 api의 DLQ 소비, 요청 발행 확인과 실패 시 FAILED 처리 (4.9)
+   - 끝난 것
+     - worker 안의 재시도와 FAILED 결과 발행, DLX·`audit.dlq`와 api의 DLQ 소비, 요청 발행 확인과 실패 시 FAILED 처리 (4.9)
+     - SSRF 차단(api 저장 전, worker 측정 전·리다이렉트 후)과 E2E용 허용 목록 (6절)
    - 남은 과제
-     - SSRF 차단, E2E 측정 대상(사설망 nginx)을 SSRF 검사에서 허용하는 테스트 설정
      - 성능 측정 추가와 3회 측정 중앙값
      - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 6단계에서 한다
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면

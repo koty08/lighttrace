@@ -22,7 +22,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 2단계(최소 흐름)까지 끝났다. `POST /api/v1/audits`로 URL 하나를 접근성 측정 1회 요청하고 `GET /api/v1/audits/{id}`로 점수와 실패한 audit을 조회한다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리)만 있고 `target`·`user`는 아직 없다. 3단계 중 실패 처리(worker 안의 재시도와 FAILED 발행, `audit.dlq`)는 끝났고, SSRF 차단·3회 측정 중앙값이 남았다(8절 3단계 항목). 스케줄링은 6단계, web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 2단계(최소 흐름)까지 끝났다. `POST /api/v1/audits`로 URL 하나를 접근성 측정 1회 요청하고 `GET /api/v1/audits/{id}`로 점수와 실패한 audit을 조회한다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 3단계 중 실패 처리(worker 안의 재시도와 FAILED 발행, `audit.dlq`)와 SSRF 차단은 끝났고, 성능 측정·3회 측정 중앙값이 남았다(8절 3단계 항목). 스케줄링은 6단계, web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 
@@ -46,6 +46,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - Windows PowerShell에서는 `.\gradlew.bat`
 - worker 이미지 (루트에서): `docker build -f apps/worker/Dockerfile -t lighttrace-worker .` (빌드 컨텍스트는 레포 루트)
 - 로컬에서 흐름 직접 확인: `pnpm infra:up` → apps/api에서 `./gradlew bootRun` → `pnpm --filter @lighttrace/worker dev`(로컬 Chrome 사용, Node 22.19 이상) 또는 `docker run --network lighttrace_default -e AMQP_URL=amqp://lighttrace:lighttrace@rabbitmq:5672 lighttrace-worker` → `curl -X POST localhost:8080/api/v1/audits -H "Content-Type: application/json" -d '{"url":"https://example.com"}'` 후 응답의 `Location`을 GET. API 문서는 http://localhost:8080/swagger-ui.html
+  - localhost·사설망 주소는 SSRF 검사로 막힌다. 내 컴퓨터의 사이트를 재려면 api에 `--lighttrace.url-policy.allowed-hosts=<호스트>`, worker에 `URL_ALLOWED_HOSTS=<호스트>`를 준다
 - web 명령은 스캐폴딩 후 추가한다
 - git pre-commit 훅: lefthook(`lefthook.yml`, 스크립트는 `scripts/git-hooks/`)이고 `pnpm install` 때 설치된다. 금지 파일(`.env*`, `*.pem`, `*.key`, `application-local.*`)과 5MB 초과 파일을 막고, gitleaks로 비밀값을 검사하며(설치 안 됐으면 안내만 출력), 스테이징된 ts/tsx에 Prettier 검사와 ESLint를 돌린다. 커밋 없이 실행: `pnpm exec lefthook run pre-commit`
 
