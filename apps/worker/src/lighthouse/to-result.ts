@@ -76,3 +76,19 @@ export function toSuccessResult(
     measuredAt: measuredAt.toISOString(),
   };
 }
+
+/** 측정을 끝내 성공하지 못했을 때의 FAILED 결과. FAILED에는 scores·lhr를 담지 않는다 */
+export function toFailedResult(
+  request: AuditRequestV1,
+  code: string,
+  message: string,
+  measuredAt: Date,
+): AuditResultV1 {
+  return {
+    version: 1,
+    jobId: request.jobId,
+    status: "FAILED",
+    error: { code, message },
+    measuredAt: measuredAt.toISOString(),
+  };
+}

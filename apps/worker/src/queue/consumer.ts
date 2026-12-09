@@ -9,7 +9,10 @@ export const EXCHANGE = "audit";
 export const REQUEST_QUEUE = "audit.request";
 export const RESULT_ROUTING_KEY = "audit.result";
 
-/** 측정 1건을 실행해 발행할 결과를 돌려준다. 던지면 그 작업은 실패로 처리된다 */
+/**
+ * 측정 1건을 실행해 발행할 결과(SUCCESS 또는 FAILED)를 돌려준다. 측정 실패는 FAILED 결과로 돌려주고,
+ * 던지는 것은 처리 자체를 못 한 경우뿐이다 (그 작업은 audit.dlq로 간다)
+ */
 export type AuditHandler = (request: AuditRequestV1) => Promise<AuditResultV1>;
 
 export interface Consumer {
@@ -73,7 +76,7 @@ export async function startConsumer(url: string, handle: AuditHandler): Promise<
       request = parseAuditRequest(msg.content.toString("utf8"));
     } catch (e) {
       if (!(e instanceof InvalidMessageError)) throw e;
-      console.error(`[worker] 잘못된 작업을 버립니다: ${e.message}`);
+      console.error(`[worker] 잘못된 작업을 audit.dlq로 보냅니다: ${e.message}`);
       channel.nack(msg, false, false);
       return;
     }
@@ -84,15 +87,17 @@ export async function startConsumer(url: string, handle: AuditHandler): Promise<
     try {
       result = await handle(request);
     } catch (e) {
-      // 일시적인 실패일 수 있어 결과를 발행하지 않는다. 지금은 버려지고, 3단계에서 DLX를 붙이면 audit.dlq로 간다
-      console.error(`[worker] 측정 실패 jobId=${request.jobId}:`, (e as Error).message);
+      // 측정 실패는 handler가 FAILED 결과로 돌려주므로, 여기 오는 것은 예상하지 못한 오류다. 다시 넣지 않고 audit.dlq로 보낸다
+      console.error(`[worker] 작업을 처리하지 못했습니다 jobId=${request.jobId}:`, e);
       channel.nack(msg, false, false);
       return;
     }
 
     await publish(channel, result);
     channel.ack(msg);
-    console.log(`[worker] 측정 완료 jobId=${request.jobId} (${Date.now() - started}ms)`);
+    console.log(
+      `[worker] 측정 완료 jobId=${request.jobId} status=${result.status} (${Date.now() - started}ms)`,
+    );
   }
 
   await channel.prefetch(1);
@@ -105,7 +110,8 @@ export async function startConsumer(url: string, handle: AuditHandler): Promise<
         process.exit(1);
       }
       inFlight = onMessage(msg).catch((e: unknown) => {
-        // 결과 발행 실패 등. ack하지 않은 채 연결을 닫으면 작업이 큐로 돌아간다
+        // 결과 발행 실패 등. ack하지 않은 채 연결을 닫으면 작업이 큐로 돌아간다.
+        // 계속 실패해도 audit.request의 delivery-limit을 넘으면 audit.dlq로 가므로 무한히 반복되지 않는다
         console.error("[worker] 작업 처리 중 오류. 종료합니다:", e);
         process.exit(1);
       });

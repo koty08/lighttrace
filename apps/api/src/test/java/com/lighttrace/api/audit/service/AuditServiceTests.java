@@ -101,6 +101,17 @@ class AuditServiceTests {
 	}
 
 	@Test
+	void failPublishFailsPendingAudit() {
+		Audit audit = pendingAudit();
+
+		service.failPublish(JOB_ID);
+
+		assertThat(audit.getStatus()).isEqualTo(AuditStatus.FAILED);
+		assertThat(audit.getErrorCode()).isEqualTo(AuditService.PUBLISH_FAILED);
+		assertThat(audit.getMeasuredAt()).isNotNull();
+	}
+
+	@Test
 	void duplicateResultIsIgnored() {
 		Audit audit = pendingAudit();
 		service.applyResult(new AuditResult.Succeeded(JOB_ID, Map.of("accessibility", 0.78), null, MEASURED_AT));

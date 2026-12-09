@@ -50,17 +50,17 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
 | `apps/api`        | 사용자·측정 대상·스케줄 관리, 측정 작업 발행, 결과 저장·조회              |
 | `apps/worker`     | 큐에서 작업을 받아 Lighthouse 실행, 결과 발행. 측정 외 로직은 두지 않는다 |
 | `packages/schema` | 큐 메시지 JSON Schema. api와 worker 사이의 유일한 계약                    |
-| RabbitMQ          | 측정 작업 분배, 결과 전달, 실패 작업 보관(DLQ)                            |
+| RabbitMQ          | 측정 작업 분배, 결과 전달, 처리하지 못한 메시지 보관(DLQ)                 |
 | PostgreSQL        | 사용자, 측정 대상, 측정 결과 저장                                         |
 
 ## 3. 측정 흐름
 
 1. 사용자가 URL로 측정을 요청하거나, 스케줄러가 정기 측정 시점에 도달한다
 2. api가 URL을 검증하고 `jobId`를 발급해 `audit.request` 큐에 발행한다
-3. worker가 작업을 하나 꺼내(prefetch 1) URL을 다시 검증한 뒤 Lighthouse를 실행한다
-4. worker가 결과를 `audit.result` 큐에 발행하고, 발행에 성공하면 원래 작업을 ack한다
+3. worker가 작업을 하나 꺼내(prefetch 1) URL을 다시 검증한 뒤 Lighthouse를 실행한다. 실패하면 같은 작업 안에서 다시 실행하고, 3회 실패하면 마지막 원인을 담은 FAILED 결과를 만든다 (4.9)
+4. worker가 결과(SUCCESS 또는 FAILED)를 `audit.result` 큐에 발행하고, 발행에 성공하면 원래 작업을 ack한다
 5. api가 결과를 받아 `jobId` 기준으로 멱등 저장한다
-6. 측정이 3회 실패하면 작업은 `audit.dlq`로 이동하고, api는 해당 측정을 실패로 표시한다
+6. worker나 api가 처리하지 못한 메시지(형식 오류, 처리 도중 반복된 크래시)는 `audit.dlq`로 가고, api가 이를 받아 해당 측정을 FAILED로 표시한다
 
 ### 메시지 예시 (초안, 확정 스키마는 `packages/schema`)
 
@@ -84,7 +84,7 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
   "measuredAt": "2026-12-08T09:01:12Z"
 }
 
-// audit.result (재시도해도 소용없는 실패. 일시적인 실패는 재시도 후 audit.dlq로 간다)
+// audit.result (측정 실패. 재시도해도 소용없는 실패는 바로, 그 밖의 실패는 3회 실행해 본 뒤 보낸다)
 {
   "version": 1,
   "jobId": "01JF3K...",
@@ -105,11 +105,16 @@ api의 `common/config/AmqpConfig`에서만 선언한다. worker는 선언하지 
 exchange "audit" (direct, durable)
   ├─ routing key "audit.request" → queue "audit.request"  (api 발행, worker 소비)
   └─ routing key "audit.result"  → queue "audit.result"   (worker 발행, api 소비)
+exchange "audit.dlx" (direct, durable)
+  └─ routing key "audit.request", "audit.result" → queue "audit.dlq"  (api 소비)
 ```
 
-- 큐는 durable, 메시지는 persistent다
-- worker는 confirm 채널로 결과를 발행하고, 브로커 확인을 받은 뒤 작업을 ack한다
-- 처리에 실패한 메시지는 양쪽 모두 다시 큐에 넣지 않는다 (worker는 `nack(requeue=false)`, api는 `default-requeue-rejected=false`). 지금은 버려지고, 3단계에서 DLX를 붙이면 그대로 `audit.dlq`로 간다
+- 큐는 모두 quorum queue, 메시지는 persistent다
+- `audit.request`·`audit.result`는 `x-dead-letter-exchange=audit.dlx`, `x-delivery-limit=2`다. dead-letter된 메시지는 원래 routing key를 유지하므로 `audit.dlq` 하나에 두 키를 바인딩했다
+- worker는 confirm 채널로 결과를 발행하고, 브로커 확인을 받은 뒤 작업을 ack한다. api도 `audit.request`를 발행한 뒤 브로커 확인을 기다리고, 실패하면 측정을 `PUBLISH_FAILED`로 FAILED 처리한다
+- 처리할 수 없는 메시지는 양쪽 모두 다시 큐에 넣지 않는다 (worker는 `nack(requeue=false)`, api는 `default-requeue-rejected=false`). 거부된 메시지는 곧바로 `audit.dlq`로 간다
+- 소비자가 ack하지 못하고 죽으면 메시지가 큐로 돌아오고, 이것이 세 번째 전달까지 반복되면(delivery-limit 2) `audit.dlq`로 간다. 결과 발행 실패로 worker가 계속 재시작하는 경우도 여기서 끊긴다
+- 큐 종류나 인자를 바꾸면 같은 이름의 기존 큐와 충돌해 api가 뜨지 않는다. 로컬에서는 `docker compose -f infra/docker-compose.yml down -v`로 지우거나 관리 UI에서 큐를 지운 뒤 다시 띄운다
 
 ## 4. 기술 결정
 
@@ -196,6 +201,17 @@ exchange "audit" (direct, durable)
 - **이유**: api·worker 사이의 계약은 각자 테스트로 `packages/schema`에 맞추고(api는 Java JSON Schema 검증기, worker는 Ajv), Chrome과 Lighthouse까지 실제로 이어지는지는 E2E 하나로 확인한다. E2E는 worker 이미지 빌드와 Chrome 실행 때문에 느려서 따로 실행할 수 있게 분리했다
 - E2E는 Testcontainers 네트워크 안의 nginx 컨테이너(접근성 위반을 넣은 페이지)를 측정한다. 3단계에서 SSRF 차단이 들어오면 사설망 주소가 막히므로, 테스트용 허용 설정이 필요하다
 
+### 4.9 측정 재시도는 worker 안에서, DLQ는 처리하지 못한 메시지용
+
+- **결정**: 측정이 실패하면 worker가 같은 작업 안에서 다시 실행하고, 3회 실패하면 마지막 원인 코드를 담은 FAILED 결과를 발행한다. 다시 실행해도 결과가 같은 실패(차단된 URL 등)는 바로 FAILED로 보낸다. `audit.dlq`는 형식이 잘못됐거나 처리 도중 소비자가 계속 죽은 메시지만 받고, api가 이를 소비해 측정을 FAILED로 바꾼다
+- **고려한 선택지**
+  - 브로커에서 재시도 (worker가 `nack(requeue=true)`, quorum queue의 delivery-limit을 넘으면 DLQ): 다른 worker가 재시도할 수 있지만, DLQ에는 요청 메시지만 남아 사용자에게 실패 원인을 보여줄 수 없다. 측정 실패는 대부분 대상 페이지 쪽 문제라 worker를 바꿔도 결과가 비슷하다
+- **이유**: 실패 원인(`ERRORED_DOCUMENT_REQUEST`, `PAGE_HUNG` 등)이 리포트 화면까지 전달된다. delivery-limit은 그대로 두어 크래시가 반복되는 메시지가 무한히 재전달되지 않게 한다
+- **에러 코드** (`audit.result`의 `error.code`, `audit.error_code`)
+  - worker: Lighthouse `runtimeError` 코드 그대로, `TIMEOUT`(측정 1회 제한 시간 초과), `NO_RESULT`, `UNEXPECTED_ERROR`(Chrome 실행 실패 등)
+  - api: `MEASUREMENT_ABORTED`(요청이 `audit.dlq`로 감), `RESULT_REJECTED`(결과가 `audit.dlq`로 감), `PUBLISH_FAILED`(요청 발행 실패)
+- `audit.result` v1 스키마의 status 설명에는 "FAILED는 재시도해도 소용없는 실패"라고 적혀 있지만, 이제 재시도를 마친 실패도 FAILED로 보낸다. 필드와 값의 형식은 그대로라 버전을 올리지 않았다 (`packages/schema/README.md`)
+
 ## 5. 측정 신뢰성
 
 - **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. 같은 설정으로 3회 측정해 중앙값을 저장한다. 접근성 점수는 비교적 안정적이다
@@ -222,10 +238,11 @@ exchange "audit" (direct, durable)
 2. 최소 흐름: URL 하나 → 측정 1회 → DB 저장 → 조회 API
 3. 안정성: 3회 측정 중앙값, 타임아웃, DLQ, 멱등 처리, SSRF 차단
    - 2단계에서 최소한으로 넣은 것: 측정 타임아웃 + Chrome 종료, `jobId` 기준 멱등 저장(행 잠금 후 PENDING이 아니면 무시)
-   - 2단계에서 남긴 과제
-     - DLX 추가: 큐 인자(`x-dead-letter-exchange`)가 바뀌면 같은 이름의 기존 큐와 충돌하므로 로컬 큐를 지우고 다시 만들어야 한다
-     - DLQ로 간 작업과 발행에 실패한 작업은 api에서 PENDING으로 남는다. DLQ 소비나 오래된 PENDING 정리로 FAILED 처리한다
-     - E2E 측정 대상(사설망 nginx)을 SSRF 검사에서 허용하는 테스트 설정
+   - 끝난 것: worker 안의 재시도와 FAILED 결과 발행, DLX·`audit.dlq`와 api의 DLQ 소비, 요청 발행 확인과 실패 시 FAILED 처리 (4.9)
+   - 남은 과제
+     - SSRF 차단, E2E 측정 대상(사설망 nginx)을 SSRF 검사에서 허용하는 테스트 설정
+     - 성능 측정 추가와 3회 측정 중앙값
+     - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 6단계에서 한다
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
