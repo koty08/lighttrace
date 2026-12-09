@@ -2,24 +2,32 @@ package com.lighttrace.api.audit.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
 import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.service.AuditDetail;
 import com.lighttrace.api.audit.service.AuditDetail.FailedAudit;
 import com.lighttrace.api.audit.service.AuditNotFoundException;
 import com.lighttrace.api.audit.service.AuditService;
+import com.lighttrace.api.common.url.HostResolver;
+import com.lighttrace.api.common.url.UrlPolicyConfig;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 @WebMvcTest(AuditController.class)
+@Import(UrlPolicyConfig.class)
 class AuditControllerTests {
 
 	private static final String JOB_ID = "01JF3K8Z5Q9X7V2M4N6P8R0T1W";
@@ -29,6 +37,14 @@ class AuditControllerTests {
 
 	@MockitoBean
 	private AuditService auditService;
+
+	@MockitoBean
+	private HostResolver hostResolver;
+
+	@BeforeEach
+	void resolvePublicAddress() throws Exception {
+		given(hostResolver.resolve("example.com")).willReturn(List.of(InetAddress.getByName("93.184.215.14")));
+	}
 
 	@Test
 	void createReturnsAcceptedWithLocation() {
@@ -57,6 +73,36 @@ class AuditControllerTests {
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 		assertThat(result).bodyJson().extractingPath("$.errors.url").isEqualTo("http 또는 https 주소여야 합니다");
+	}
+
+	@Test
+	void createRejectsPrivateAddress() throws Exception {
+		given(hostResolver.resolve("internal.example.com")).willReturn(List.of(InetAddress.getByName("10.0.0.5")));
+
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"http://internal.example.com/\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson()
+			.extractingPath("$.errors.url")
+			.isEqualTo("내부망이나 로컬 주소로 연결되는 주소는 측정할 수 없습니다");
+		then(auditService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void createRejectsUnresolvableHost() throws Exception {
+		given(hostResolver.resolve("no-such-host.example")).willThrow(new UnknownHostException());
+
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://no-such-host.example/\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(result).bodyJson().extractingPath("$.errors.url").isEqualTo("주소를 찾을 수 없습니다");
 	}
 
 	@Test
