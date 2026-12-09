@@ -100,7 +100,7 @@ class AuditApiIntegrationTests {
 		JsonNode requestJson = json(request);
 		assertThat(requestJson.path("jobId").asString()).isEqualTo(id);
 		assertThat(requestJson.path("url").asString()).isEqualTo("https://example.com");
-		assertThat(requestJson.path("categories").toString()).isEqualTo("[\"accessibility\"]");
+		assertThat(requestJson.path("categories").toString()).isEqualTo("[\"performance\",\"accessibility\"]");
 		assertThat(Instant.parse(requestJson.path("requestedAt").asString())).isNotNull();
 
 		publishResult(successResult(id, 0.78, LHR));
