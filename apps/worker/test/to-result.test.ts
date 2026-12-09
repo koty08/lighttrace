@@ -42,6 +42,25 @@ describe("toSuccessResult", () => {
     expect(lhr).not.toHaveProperty("configSettings");
   });
 
+  it("keeps metric values and drops details of hidden audits", () => {
+    const result = toSuccessResult(
+      { ...request, categories: ["performance"] },
+      sampleLhr(),
+      measuredAt,
+    );
+    if (result.status !== "SUCCESS") throw new Error("expected SUCCESS");
+    const audits = (result.lhr as { audits: Record<string, Record<string, unknown>> }).audits;
+
+    expect(audits["first-contentful-paint"]).toMatchObject({
+      numericValue: 1234.5,
+      numericUnit: "millisecond",
+      displayValue: "1.2 s",
+    });
+    // filmstrip(base64 이미지)처럼 리포트에 쓰지 않는 hidden 그룹의 details는 버리고 audit 정보만 남긴다
+    expect(audits["screenshot-thumbnails"]).toMatchObject({ id: "screenshot-thumbnails" });
+    expect(audits["screenshot-thumbnails"]).not.toHaveProperty("details");
+  });
+
   it("keeps a null score when Lighthouse could not score the category", () => {
     const result = toSuccessResult(
       { ...request, categories: ["performance", "accessibility"] },

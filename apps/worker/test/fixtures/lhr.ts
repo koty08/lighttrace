@@ -23,7 +23,10 @@ export function sampleLhr(): Result {
         id: "performance",
         title: "Performance",
         score: null,
-        auditRefs: [{ id: "first-contentful-paint", weight: 10, group: "metrics" }],
+        auditRefs: [
+          { id: "first-contentful-paint", weight: 10, group: "metrics" },
+          { id: "screenshot-thumbnails", weight: 0, group: "hidden" },
+        ],
       },
     },
     categoryGroups: {
@@ -57,6 +60,21 @@ export function sampleLhr(): Result {
         description: "...",
         score: 0.9,
         scoreDisplayMode: "numeric",
+        numericValue: 1234.5,
+        numericUnit: "millisecond",
+        displayValue: "1.2 s",
+      },
+      "screenshot-thumbnails": {
+        id: "screenshot-thumbnails",
+        title: "Screenshot Thumbnails",
+        description: "This is what the load of your site looked like.",
+        score: null,
+        scoreDisplayMode: "informative",
+        details: {
+          type: "filmstrip",
+          scale: 3000,
+          items: [{ timing: 300, timestamp: 1, data: "data:image/jpeg;base64,AAAA" }],
+        },
       },
     },
   } as unknown as Result;

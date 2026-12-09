@@ -1,6 +1,8 @@
 // Lighthouse Result(LHR)를 audit.result 메시지로 바꾼다.
 // LHR 원본은 성능 trace 등으로 커서, 요청한 카테고리에 속한 audit만 남겨 보낸다.
 // 남긴 audit의 details(위반 노드 selector·snippet 등)는 KWCAG 매핑과 리포트 화면에 쓴다.
+// 단, Lighthouse 리포트도 직접 보여 주지 않는 hidden 그룹(filmstrip·스크린샷·treemap·전체 요청 목록)의 details는
+// 측정당 수백 KB를 차지하므로 버린다.
 import type { Result } from "lighthouse";
 import type { AuditRequestV1, AuditResultV1, Category } from "../messages.js";
 
@@ -17,10 +19,21 @@ export interface TrimmedLhr {
     string,
     Pick<
       Result["audits"][string],
-      "id" | "title" | "description" | "score" | "scoreDisplayMode" | "details"
+      | "id"
+      | "title"
+      | "description"
+      | "score"
+      | "scoreDisplayMode"
+      | "numericValue"
+      | "numericUnit"
+      | "displayValue"
+      | "details"
     >
   >;
 }
+
+/** details를 버리는 auditRef 그룹 */
+const DETAILS_DROPPED_GROUPS = new Set(["hidden"]);
 
 export function trimLhr(lhr: Result, categories: readonly Category[]): TrimmedLhr {
   const trimmed: TrimmedLhr = {
@@ -46,8 +59,21 @@ export function trimLhr(lhr: Result, categories: readonly Category[]): TrimmedLh
     for (const ref of category.auditRefs) {
       const audit = lhr.audits[ref.id];
       if (audit) {
-        const { id, title, description, score, scoreDisplayMode, details } = audit;
-        trimmed.audits[ref.id] = { id, title, description, score, scoreDisplayMode, details };
+        const { id, title, description, score, scoreDisplayMode } = audit;
+        const { numericValue, numericUnit, displayValue } = audit;
+        const details =
+          ref.group && DETAILS_DROPPED_GROUPS.has(ref.group) ? undefined : audit.details;
+        trimmed.audits[ref.id] = {
+          id,
+          title,
+          description,
+          score,
+          scoreDisplayMode,
+          numericValue,
+          numericUnit,
+          displayValue,
+          details,
+        };
       }
       const group = ref.group && lhr.categoryGroups?.[ref.group];
       if (ref.group && group) trimmed.categoryGroups[ref.group] = group;
