@@ -43,9 +43,15 @@ import tools.jackson.databind.json.JsonMapper;
  * 두어, 컨텍스트가 닫힐 때(리스너가 멈춘 뒤) 함께 내려가게 한다.
  */
 @Tag("e2e")
-@SpringBootTest
+// 측정 대상 nginx는 Testcontainers 사설망에 있으므로 api·worker 모두 이 이름만 URL 검사에서 허용한다
+@SpringBootTest(properties = "lighttrace.url-policy.allowed-hosts=" + AuditFlowE2ETests.TARGET_SITE)
 @AutoConfigureMockMvc
 class AuditFlowE2ETests {
+
+	static final String TARGET_SITE = "target-site";
+
+	/** target-site와 같은 nginx지만 허용 목록에 없는 이름 */
+	static final String INTERNAL_SITE = "internal-site";
 
 	private static final String WORKER_IMAGE = System.getProperty("lighttrace.e2e.worker-image",
 			"lighttrace-worker:e2e");
@@ -77,7 +83,7 @@ class AuditFlowE2ETests {
 		@Bean
 		GenericContainer<?> siteContainer(Network network) {
 			return new GenericContainer<>("nginx:alpine").withNetwork(network)
-				.withNetworkAliases("target-site")
+				.withNetworkAliases(TARGET_SITE, INTERNAL_SITE)
 				.withCopyFileToContainer(MountableFile.forClasspathResource("e2e/site/index.html"),
 						"/usr/share/nginx/html/index.html")
 				.withCopyFileToContainer(MountableFile.forClasspathResource("e2e/site/default.conf"),
@@ -106,6 +112,7 @@ class AuditFlowE2ETests {
 	void startWorker() {
 		worker = new GenericContainer<>(WORKER_IMAGE).withNetwork(network)
 			.withEnv("AMQP_URL", "amqp://lighttrace:lighttrace@rabbitmq:5672")
+			.withEnv("URL_ALLOWED_HOSTS", TARGET_SITE)
 			.withSharedMemorySize(512L * 1024 * 1024)
 			.withLogConsumer(new Slf4jLogConsumer(LoggerFactory.getLogger("worker")))
 			.waitingFor(Wait.forLogMessage(".*consuming audit\\.request.*", 1)
@@ -149,6 +156,35 @@ class AuditFlowE2ETests {
 		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
 		assertThat(audit.path("error").path("code").asString()).isEqualTo("ERRORED_DOCUMENT_REQUEST");
 		assertThat(worker.getLogs()).contains("(3/3) ERRORED_DOCUMENT_REQUEST");
+	}
+
+	@Test
+	void redirectToInternalAddressEndsAsBlockedUrl() {
+		String id = requestAudit("http://target-site/redirect-internal");
+
+		JsonNode audit = awaitFinished(id);
+
+		// 요청한 주소는 허용됐지만 리다이렉트 후 주소(internal-site, 사설망)가 막혀 재시도 없이 FAILED가 된다
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("BLOCKED_URL");
+		assertThat(worker.getLogs()).contains("(1/3) BLOCKED_URL").doesNotContain("(2/3) BLOCKED_URL");
+		assertThat(jdbc.queryForObject("select count(*) from audit_lhr where audit_id = ?", Integer.class, id))
+			.isZero();
+	}
+
+	@Test
+	void metadataAddressIsRejectedBeforeQueueing() {
+		// 테스트(api)는 컨테이너 네트워크 밖이라 internal-site를 해석하지 못하므로, IP로 막히는 주소를 쓴다
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"http://169.254.169.254/latest/meta-data/\"}")
+			.exchange();
+
+		assertThat(created).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(created).bodyJson()
+			.extractingPath("$.errors.url")
+			.isEqualTo("내부망이나 로컬 주소로 연결되는 주소는 측정할 수 없습니다");
 	}
 
 	private String requestAudit(String url) {
