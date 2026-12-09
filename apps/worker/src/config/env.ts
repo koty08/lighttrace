@@ -1,0 +1,25 @@
+// 환경 변수로 받는 실행 설정. 기본값은 infra/docker-compose.yml의 로컬 개발 값이다.
+
+function readPositiveInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name}는 양의 정수여야 합니다: ${raw}`);
+  }
+  return value;
+}
+
+export interface WorkerEnv {
+  /** RabbitMQ 접속 주소 */
+  amqpUrl: string;
+  /** Lighthouse 측정 1회의 제한 시간 (ms). 넘기면 Chrome을 종료하고 실패로 처리한다 */
+  auditTimeoutMs: number;
+}
+
+export function loadEnv(): WorkerEnv {
+  return {
+    amqpUrl: process.env.AMQP_URL ?? "amqp://lighttrace:lighttrace@localhost:5672",
+    auditTimeoutMs: readPositiveInt("AUDIT_TIMEOUT_MS", 120_000),
+  };
+}

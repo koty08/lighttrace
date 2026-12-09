@@ -1,0 +1,97 @@
+package com.lighttrace.api.audit.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
+
+import com.lighttrace.api.audit.domain.Audit;
+import com.lighttrace.api.audit.service.AuditDetail;
+import com.lighttrace.api.audit.service.AuditDetail.FailedAudit;
+import com.lighttrace.api.audit.service.AuditNotFoundException;
+import com.lighttrace.api.audit.service.AuditService;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+@WebMvcTest(AuditController.class)
+class AuditControllerTests {
+
+	private static final String JOB_ID = "01JF3K8Z5Q9X7V2M4N6P8R0T1W";
+
+	@Autowired
+	private MockMvcTester mvc;
+
+	@MockitoBean
+	private AuditService auditService;
+
+	@Test
+	void createReturnsAcceptedWithLocation() {
+		given(auditService.request("https://example.com"))
+			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")));
+
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}");
+
+		assertThat(result).hasStatus(HttpStatus.ACCEPTED)
+			.hasHeader("Location", "http://localhost/api/v1/audits/" + JOB_ID);
+		assertThat(result).bodyJson().extractingPath("$.id").isEqualTo(JOB_ID);
+		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+		assertThat(result).bodyJson().extractingPath("$.scores").isNull();
+	}
+
+	@Test
+	void createRejectsNonHttpUrl() {
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"ftp://example.com\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.errors.url").isEqualTo("http 또는 https 주소여야 합니다");
+	}
+
+	@Test
+	void createRejectsMissingUrl() {
+		var result = mvc.post().uri("/api/v1/audits").contentType(MediaType.APPLICATION_JSON).content("{}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(result).bodyJson().extractingPath("$.errors.url").isEqualTo("url은 필수입니다");
+	}
+
+	@Test
+	void getReturnsCompletedAuditWithFailedAudits() {
+		Audit audit = Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"));
+		audit.complete(Map.of("accessibility", 0.78), Instant.parse("2026-12-08T09:01:12Z"));
+		given(auditService.get(JOB_ID)).willReturn(
+				new AuditDetail(audit, List.of(new FailedAudit("image-alt", "alt", 0.0, "binary", 2))));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
+
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+		assertThat(result).bodyJson().extractingPath("$.scores.accessibility").isEqualTo(0.78);
+		assertThat(result).bodyJson().extractingPath("$.audits[0].id").isEqualTo("image-alt");
+		assertThat(result).bodyJson().extractingPath("$.audits[0].nodeCount").isEqualTo(2);
+		assertThat(result).bodyJson().extractingPath("$.measuredAt").isEqualTo("2026-12-08T09:01:12Z");
+	}
+
+	@Test
+	void getReturnsProblemDetailWhenMissing() {
+		given(auditService.get(JOB_ID)).willThrow(new AuditNotFoundException(JOB_ID));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
+
+		assertThat(result).hasStatus(HttpStatus.NOT_FOUND).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("측정을 찾을 수 없습니다: " + JOB_ID);
+	}
+
+}

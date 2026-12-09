@@ -1,6 +1,25 @@
 spring:
   application:
     name: lighttrace-api
+  # 기본값은 infra/docker-compose.yml의 로컬 개발 값이다. 다른 환경에서는 환경 변수로 덮어쓴다
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:lighttrace}
+    username: ${POSTGRES_USER:lighttrace}
+    password: ${POSTGRES_PASSWORD:lighttrace}
+  jpa:
+    # 스키마는 Flyway가 만든다. JPA는 엔티티와 스키마가 맞는지만 확인한다
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_DEFAULT_USER:lighttrace}
+    password: ${RABBITMQ_DEFAULT_PASS:lighttrace}
+    listener:
+      simple:
+        # 처리에 실패한 메시지를 다시 큐에 넣지 않는다 (무한 재전달 방지). DLX를 붙이면 audit.dlq로 간다
+        default-requeue-rejected: false
 
 management:
   endpoints:
