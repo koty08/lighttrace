@@ -4,10 +4,15 @@ import lighthouse, { type Result } from "lighthouse";
 import { baseLighthouseFlags, chromeFlags } from "../config/lighthouse.js";
 import type { Category } from "../messages.js";
 
+/**
+ * 측정 실패. code는 audit.result의 error.code로 그대로 나간다 (`^[A-Z][A-Z0-9_]*$`).
+ * retryable이 false면 다시 실행해도 결과가 같다는 뜻이라 재시도 없이 바로 FAILED로 끝낸다.
+ */
 export class AuditFailedError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly retryable = true,
   ) {
     super(message);
     this.name = "AuditFailedError";
