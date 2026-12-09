@@ -22,14 +22,14 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 2단계(최소 흐름)까지 끝났다. `POST /api/v1/audits`로 URL 하나를 접근성 측정 1회 요청하고 `GET /api/v1/audits/{id}`로 점수와 실패한 audit을 조회한다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 3단계 중 실패 처리(worker 안의 재시도와 FAILED 발행, `audit.dlq`)와 SSRF 차단은 끝났고, 성능 측정·3회 측정 중앙값이 남았다(8절 3단계 항목). 스케줄링은 6단계, web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 3단계(안정성)까지 끝났다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 점수와 실패한 audit을 조회한다. worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 스케줄링은 6단계, web은 스캐폴딩 전이다. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 
 1. api가 `audit.request` 큐에 측정 작업을 발행한다
 2. worker가 작업을 꺼내 Lighthouse를 실행하고 `audit.result` 큐로 결과를 발행한다
 3. api가 결과를 받아 PostgreSQL에 저장한다
-4. 측정이 실패하면 worker가 3회까지 다시 실행한 뒤 FAILED 결과를 발행한다. 처리하지 못한 메시지는 `audit.dlq`로 가고 api가 FAILED로 표시한다
+4. performance를 요청하면 worker가 3회 재서 성능 점수가 가운데인 실행을 보낸다. 측정이 실패하면 3회 실패까지 다시 실행한 뒤 FAILED 결과를 발행한다. 처리하지 못한 메시지는 `audit.dlq`로 가고 api가 FAILED로 표시한다
 
 ## 명령어
 
