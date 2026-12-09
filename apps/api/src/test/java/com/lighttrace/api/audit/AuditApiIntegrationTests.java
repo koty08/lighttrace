@@ -36,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 발행한다. 실제 worker까지 띄우는 흐름은 {@code AuditFlowE2ETests}.
  */
 @Tag("integration")
-@SpringBootTest
+// 측정 대상 example.com의 DNS 조회에 테스트가 묶이지 않게 URL 검사를 건너뛴다. 검사 자체는 PublicUrlPolicyTests
+@SpringBootTest(properties = "lighttrace.url-policy.allowed-hosts=example.com")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AuditApiIntegrationTests {

@@ -10,16 +10,26 @@ function readPositiveInt(name: string, fallback: number): number {
   return value;
 }
 
+function readList(name: string): string[] {
+  return (process.env[name] ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item !== "");
+}
+
 export interface WorkerEnv {
   /** RabbitMQ 접속 주소 */
   amqpUrl: string;
   /** Lighthouse 측정 1회의 제한 시간 (ms). 넘기면 Chrome을 종료하고 실패로 처리한다 */
   auditTimeoutMs: number;
+  /** URL 검사를 건너뛰는 호스트 이름 (쉼표 구분). 테스트에서 사설망 측정 대상을 허용할 때만 쓴다 */
+  urlAllowedHosts: string[];
 }
 
 export function loadEnv(): WorkerEnv {
   return {
     amqpUrl: process.env.AMQP_URL ?? "amqp://lighttrace:lighttrace@localhost:5672",
     auditTimeoutMs: readPositiveInt("AUDIT_TIMEOUT_MS", 120_000),
+    urlAllowedHosts: readList("URL_ALLOWED_HOSTS"),
   };
 }
