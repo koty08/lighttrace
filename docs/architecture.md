@@ -181,17 +181,23 @@ exchange "audit.dlx" (direct, durable)
 - **고려한 선택지**
   - 점수만 저장: 가장 가볍지만 리포트에 보여줄 내용이 없고, KWCAG 매핑(5단계)에 필요한 위반 노드 정보가 남지 않는다
   - 원본 전체 저장: 나중에 무엇이든 꺼낼 수 있지만, 대부분이 성능 trace·스크린샷 같은 쓰지 않는 데이터라 측정당 수백 KB~수 MB가 된다
-- **이유**: KWCAG 매핑과 리포트에 필요한 것은 audit별 결과와 `details`(위반 노드의 selector·snippet·explanation)다. 접근성만 재면 40KB 안팎이다
+- **이유**: KWCAG 매핑과 리포트에 필요한 것은 audit별 결과와 `details`(위반 노드의 selector·snippet·explanation), 성능 지표 값이다
 - **잘라낸 형식** (`apps/worker/src/lighthouse/to-result.ts`)
   ```jsonc
   {
     "lighthouseVersion", "fetchTime", "requestedUrl", "finalDisplayedUrl", "runWarnings",
     "categories": { "<카테고리>": { "id", "title", "score", "auditRefs" } }, // 요청한 카테고리만
     "categoryGroups": { ... },                                              // auditRefs가 참조하는 그룹만
-    "audits": { "<audit id>": { "id", "title", "description", "score", "scoreDisplayMode", "details" } } // auditRefs에 있는 것만
+    "audits": { "<audit id>": {                                             // auditRefs에 있는 것만
+      "id", "title", "description", "score", "scoreDisplayMode",
+      "numericValue", "numericUnit", "displayValue",                        // 지표 값 (예: LCP 2345.6 millisecond, "2.3 s")
+      "details"                                                             // hidden 그룹 audit은 뺀다
+    } }
   }
   ```
+- performance의 `hidden` 그룹 audit(`screenshot-thumbnails`, `final-screenshot`, `script-treemap-data`, `network-requests`, `main-thread-tasks`, `metrics` 등)은 `details`를 버리고 audit 정보만 남긴다. Lighthouse 리포트도 표로 보여 주지 않는 원자료(filmstrip·스크린샷 base64, 전체 요청 목록)라 그대로 두면 잘린 LHR의 절반 이상을 차지한다. 지표 값은 지표 audit의 `numericValue`에 있어 `metrics` details 없이도 남는다
 - `disableFullPageScreenshot`으로 전체 페이지 스크린샷은 만들지 않는다
+- **크기** (performance + accessibility, 2026-12 측정): example.com 71KB, ko.wikipedia 142KB, github.com 150KB, naver.com 221KB. hidden 그룹 details를 버리기 전에는 326~609KB였다. 접근성만 재면 40KB 안팎이다. 남은 큰 항목은 insight 표(`image-delivery-insight`, `third-parties-insight` 등)와 위반 노드가 많은 접근성 audit이다
 - `audit.result` v1 스키마는 `lhr` 내용을 제약하지 않아 버전을 올리지 않았다. 이 형식을 스키마로 고정할 때는 v2를 만든다
 - 점수는 추이 조회를 위해 `audit` 테이블에 카테고리별 컬럼으로 따로 둔다. `audit_lhr`를 분리한 것은 목록·추이 조회 때 큰 jsonb를 같이 읽지 않기 위해서다
 
@@ -214,7 +220,10 @@ exchange "audit.dlx" (direct, durable)
 
 ## 5. 측정 신뢰성
 
-- **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. 같은 설정으로 3회 측정해 중앙값을 저장한다. 접근성 점수는 비교적 안정적이다
+- **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. performance를 요청하면 같은 설정으로 3회(worker `AUDIT_RUNS`) 측정해 중앙값을 저장한다. 접근성만 요청하면 점수가 실행마다 거의 같아 1회만 잰다
+  - **중앙값 = 성능 점수가 가운데인 실행**: 그 실행 하나의 점수와 LHR을 함께 저장한다. 카테고리별로 따로 중앙값을 내면 점수와 리포트 내용(LHR)이 서로 다른 실행에서 와 어긋나기 때문이다 (`apps/worker/src/lighthouse/median-run.ts`)
+  - 성능 점수를 내지 못한 실행(null)은 가장 낮은 것으로 보고, 실행 수가 짝수면 가운데 둘 중 낮은 쪽을 고른다
+  - 실행마다 Chrome을 새로 띄운다. 실패는 작업 전체에서 3회까지 허용하고(4.9), 성공 실행이 3개 모이면 끝난다. 최악의 경우 (3+2)회 × 제한 시간 120초로 10분 걸리며, RabbitMQ의 기본 consumer timeout(30분) 안이다
 - **동시 실행 금지**: Chrome을 동시에 여러 개 띄우면 서로 CPU를 빼앗아 점수가 왜곡된다. 워커 프로세스당 측정 하나만 실행하고, 처리량은 워커 수로 늘린다
 - **타임아웃**: 측정마다 타임아웃을 걸고, 초과 시 Chrome 프로세스를 확실히 종료한다
 - **중복 전달**: 큐는 최소 한 번 전달이므로 같은 결과가 두 번 올 수 있다. api는 `jobId`로 중복을 무시한다
@@ -250,9 +259,10 @@ exchange "audit.dlx" (direct, durable)
    - 끝난 것
      - worker 안의 재시도와 FAILED 결과 발행, DLX·`audit.dlq`와 api의 DLQ 소비, 요청 발행 확인과 실패 시 FAILED 처리 (4.9)
      - SSRF 차단(api 저장 전, worker 측정 전·리다이렉트 후)과 E2E용 허용 목록 (6절)
-   - 남은 과제
-     - 성능 측정 추가와 3회 측정 중앙값
+     - performance 측정 추가와 3회 측정 중앙값, 성능 지표 값 저장과 hidden 그룹 details 제외 (4.7, 5절)
+   - 다음 단계로 넘긴 것
      - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 6단계에서 한다
+     - 조회 응답의 실패 audit 목록(`audits`)은 performance와 accessibility audit이 섞여 가중치 순으로 나온다. 카테고리별로 나누는 것은 4단계 리포트 화면에서 정한다
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
@@ -260,7 +270,7 @@ exchange "audit.dlx" (direct, durable)
 
 ## 9. 열린 질문
 
-- ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정(3단계)에서 trace나 지표 상세가 필요해지면 다시 본다
+- ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정은 지표 값(`numericValue`)과 리포트에 보이는 audit의 details만 남기고 trace·filmstrip은 저장하지 않는다
 - KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
 - 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
 - 사용자 인증 방식

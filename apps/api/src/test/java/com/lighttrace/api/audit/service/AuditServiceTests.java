@@ -57,7 +57,7 @@ class AuditServiceTests {
 		ArgumentCaptor<AuditRequestedEvent> event = ArgumentCaptor.forClass(AuditRequestedEvent.class);
 		then(events).should().publishEvent(event.capture());
 		assertThat(event.getValue()).isEqualTo(new AuditRequestedEvent(audit.getId(), "https://example.com",
-				List.of("accessibility"), audit.getRequestedAt()));
+				List.of("performance", "accessibility"), audit.getRequestedAt()));
 	}
 
 	@Test

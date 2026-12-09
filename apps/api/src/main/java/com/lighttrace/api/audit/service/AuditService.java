@@ -28,8 +28,8 @@ public class AuditService {
 
 	private static final Logger log = LoggerFactory.getLogger(AuditService.class);
 
-	/** 2단계에서는 접근성만 측정한다 */
-	static final List<String> CATEGORIES = List.of(Audit.ACCESSIBILITY);
+	/** 측정 카테고리. performance가 있으면 worker가 여러 번 재서 성능 점수가 가운데인 실행을 돌려준다 */
+	static final List<String> CATEGORIES = List.of(Audit.PERFORMANCE, Audit.ACCESSIBILITY);
 
 	/** audit.request 발행 실패 (브로커 연결 실패, 확인 거부·시간 초과) */
 	public static final String PUBLISH_FAILED = "PUBLISH_FAILED";

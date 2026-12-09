@@ -16,6 +16,7 @@ const consumer = await startConsumer(env.amqpUrl, (request) =>
   measure(request, {
     runAudit: (url, categories) => runAudit(url, categories, env.auditTimeoutMs),
     checkUrl: (url) => assertPublicUrl(url, { allowedHosts: env.urlAllowedHosts }),
+    performanceRuns: env.auditRuns,
   }),
 );
 

@@ -16,7 +16,7 @@ public record AuditResponse(
 		Instant requestedAt,
 		@Schema(description = "측정이 끝난 시각. PENDING이면 null") Instant measuredAt,
 		@Schema(description = "카테고리별 점수 (0~1). COMPLETED가 아니면 null",
-				example = "{\"accessibility\": 0.91}") Map<String, Double> scores,
+				example = "{\"performance\": 0.82, \"accessibility\": 0.91}") Map<String, Double> scores,
 		@Schema(description = "통과하지 못한 Lighthouse audit (가중치 큰 순)") List<FailedAuditResponse> audits,
 		@Schema(description = "FAILED일 때 실패 원인") ErrorResponse error) {
 
