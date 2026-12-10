@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>감점 통장 — 결과 리포트</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1440px;height:900px;overflow:hidden}
+  body{font-family:"Noto Sans KR",system-ui,sans-serif;color:#1d2a44;background:#eef4ef;font-variant-numeric:tabular-nums;font-size:14px}
+  header{height:56px;background:#1f4d43;color:#eef4ef;display:flex;align-items:center;padding:0 32px;gap:40px}
+  .logo{font-weight:800;font-size:18px;letter-spacing:-.01em}
+  nav{display:flex;gap:24px;font-size:14px}
+  nav a{color:#cfe0d6;text-decoration:none}
+  nav a.on{color:#fff;border-bottom:2px solid #eef4ef;padding-bottom:16px;margin-bottom:-18px}
+  .new{margin-left:auto;display:flex;gap:8px}
+  .new input{width:320px;height:34px;border:1px solid #3d6f62;background:#173d35;color:#eef4ef;padding:0 12px;font:inherit;border-radius:4px}
+  .new button{height:34px;padding:0 16px;background:#eef4ef;color:#1f4d43;border:0;border-radius:4px;font:inherit;font-weight:700}
+  .meta{padding:24px 32px 16px;display:flex;align-items:flex-end;gap:24px;border-bottom:1px solid #b9cdbf}
+  .meta h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
+  .meta p{color:#4b5a73;font-size:13px;margin-top:4px}
+  .meta .share{margin-left:auto;height:34px;padding:0 14px;border:1px solid #1d2a44;background:transparent;border-radius:4px;font:inherit;color:#1d2a44}
+  main{display:grid;grid-template-columns:300px 1fr;gap:0;height:calc(900px - 56px - 89px)}
+  aside{border-right:1px solid #b9cdbf;padding:24px 32px}
+  .acct{padding:16px 0;border-bottom:1px solid #b9cdbf}
+  .acct:first-child{padding-top:0}
+  .acct .k{font-size:13px;color:#4b5a73;display:flex;justify-content:space-between}
+  .acct .v{font-size:56px;font-weight:800;line-height:1.1;letter-spacing:-.03em}
+  .acct .v small{font-size:20px;font-weight:500;color:#4b5a73;margin-left:4px}
+  .grade{font-size:13px;font-weight:700}
+  .grade.mid{color:#8a4b00}.grade.bad{color:#b3261e}
+  .acct .d{font-size:13px;color:#b3261e;margin-top:2px}
+  .note{font-size:12px;color:#4b5a73;margin-top:16px;line-height:1.6}
+  section{padding:24px 32px;overflow:hidden}
+  .tabs{display:flex;gap:0;border-bottom:1px solid #1d2a44;margin-bottom:0}
+  .tabs span{padding:8px 16px;font-size:14px;color:#4b5a73}
+  .tabs span.on{color:#1d2a44;font-weight:700;border:1px solid #1d2a44;border-bottom:1px solid #eef4ef;margin-bottom:-1px;background:#eef4ef}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{font-size:12px;font-weight:500;color:#4b5a73;text-align:left;padding:10px 12px;border-bottom:1px solid #1d2a44}
+  td{padding:11px 12px;border-bottom:1px solid #c9d9ce;vertical-align:baseline}
+  td.n,th.n{text-align:right}
+  td.no{color:#7a879c;width:48px}
+  td.kw{color:#2f5fa7;font-size:13px;white-space:nowrap}
+  td.ded{color:#b3261e;font-weight:700;width:96px}
+  td.bal{font-weight:700;width:96px}
+  td .sub{display:block;font-size:12px;color:#7a879c;margin-top:2px}
+  tr.open td{background:#e2ece5}
+  tr.start td{color:#4b5a73}
+  tr.end td{border-bottom:2px solid #1d2a44;font-weight:800}
+  tr.end td.bal{font-size:28px;letter-spacing:-.02em}
+  .cur{display:inline-block;font-size:11px;border:1px solid #1d2a44;padding:0 6px;border-radius:2px;margin-left:8px;font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">LightTrace</span>
+  <nav><a class="on" href="#">측정</a><a href="#">측정 대상</a><a href="#">점수 추이</a></nav>
+  <form class="new"><input value="https://shop.example.kr/products" aria-label="측정할 주소"><button type="button">측정하기</button></form>
+</header>
+<div class="meta">
+  <div>
+    <h1>shop.example.kr/products</h1>
+    <p>2026년 12월 10일 14:32 측정 · 3회 측정 중 성능 점수가 가운데인 실행 · Lighthouse 12.8</p>
+  </div>
+  <button class="share" type="button">리포트 링크 복사</button>
+</div>
+<main>
+  <aside>
+    <div class="acct"><div class="k"><span>접근성</span><span class="grade mid">보통</span></div><div class="v">82<small>/100</small></div><div class="d">지난 측정보다 −4</div></div>
+    <div class="acct"><div class="k"><span>성능</span><span class="grade bad">나쁨</span></div><div class="v">64<small>/100</small></div><div class="d">지난 측정보다 −9</div></div>
+    <p class="note">감점은 audit 가중치 × 미달 정도로 계산합니다. 감점 합계와 100점의 차가 점수입니다.</p>
+  </aside>
+  <section>
+    <div class="tabs"><span class="on">접근성 감점 내역 5건</span><span>성능 감점 내역 5건</span></div>
+    <table>
+      <thead><tr><th>순번</th><th>적요</th><th>KWCAG 조항</th><th class="n">위반 요소</th><th class="n">감점</th><th class="n">잔액</th></tr></thead>
+      <tbody>
+        <tr class="start"><td class="no"></td><td>만점에서 시작</td><td></td><td></td><td class="n"></td><td class="n bal">100.0</td></tr>
+        <tr class="open"><td class="no">1</td><td>이미지에 대체 텍스트가 없습니다<span class="sub">image-alt · img.product-thumb 외 6개</span></td><td class="kw">5.1.1 적절한 대체 텍스트 제공</td><td class="n">7</td><td class="n ded">−6.1</td><td class="n bal">93.9</td></tr>
+        <tr><td class="no">2</td><td>배경과 글자의 명도 대비가 부족합니다<span class="sub">color-contrast</span></td><td class="kw">5.3.3 텍스트 콘텐츠의 명도 대비</td><td class="n">12</td><td class="n ded">−4.3</td><td class="n bal">89.6</td></tr>
+        <tr><td class="no">3</td><td>버튼에 접근 가능한 이름이 없습니다<span class="sub">button-name</span></td><td class="kw">8.2.1 웹 애플리케이션 접근성 준수</td><td class="n">2</td><td class="n ded">−3.2</td><td class="n bal">86.4</td></tr>
+        <tr><td class="no">4</td><td>입력 필드에 레이블이 없습니다<span class="sub">label</span></td><td class="kw">7.3.2 레이블 제공</td><td class="n">3</td><td class="n ded">−2.6</td><td class="n bal">83.8</td></tr>
+        <tr><td class="no">5</td><td>링크 텍스트로 목적을 알 수 없습니다<span class="sub">link-name</span></td><td class="kw">6.4.2 적절한 링크 텍스트</td><td class="n">4</td><td class="n ded">−1.8</td><td class="n bal">82.0</td></tr>
+        <tr class="end"><td class="no"></td><td>현재 접근성 점수<span class="cur">J/K로 항목 이동</span></td><td></td><td class="n">28</td><td class="n ded">−18.0</td><td class="n bal">82.0</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>
