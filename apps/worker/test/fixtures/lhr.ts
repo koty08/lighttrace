@@ -25,6 +25,7 @@ export function sampleLhr(): Result {
         score: null,
         auditRefs: [
           { id: "first-contentful-paint", weight: 10, group: "metrics" },
+          { id: "render-blocking-insight", weight: 0, group: "insights" },
           { id: "screenshot-thumbnails", weight: 0, group: "hidden" },
         ],
       },
@@ -33,6 +34,7 @@ export function sampleLhr(): Result {
       "a11y-names-labels": { title: "Names and labels" },
       "a11y-language": { title: "Internationalization and localization" },
       metrics: { title: "Metrics" },
+      insights: { title: "Insights" },
     },
     audits: {
       "image-alt": {
@@ -63,6 +65,15 @@ export function sampleLhr(): Result {
         numericValue: 1234.5,
         numericUnit: "millisecond",
         displayValue: "1.2 s",
+      },
+      "render-blocking-insight": {
+        id: "render-blocking-insight",
+        title: "Render blocking requests",
+        description: "Requests are blocking the page's initial render.",
+        score: 0,
+        scoreDisplayMode: "metricSavings",
+        displayValue: "Est savings of 1,850 ms",
+        metricSavings: { FCP: 1850, LCP: 0 },
       },
       "screenshot-thumbnails": {
         id: "screenshot-thumbnails",

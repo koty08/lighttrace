@@ -42,7 +42,7 @@ describe("toSuccessResult", () => {
     expect(lhr).not.toHaveProperty("configSettings");
   });
 
-  it("keeps metric values and drops details of hidden audits", () => {
+  it("keeps metric values and savings, and drops details of hidden audits", () => {
     const result = toSuccessResult(
       { ...request, categories: ["performance"] },
       sampleLhr(),
@@ -55,6 +55,10 @@ describe("toSuccessResult", () => {
       numericValue: 1234.5,
       numericUnit: "millisecond",
       displayValue: "1.2 s",
+    });
+    // 지표와 원인 audit을 잇는 metricSavings는 값이 0인 키까지 그대로 남긴다
+    expect(audits["render-blocking-insight"]).toMatchObject({
+      metricSavings: { FCP: 1850, LCP: 0 },
     });
     // filmstrip(base64 이미지)처럼 리포트에 쓰지 않는 hidden 그룹의 details는 버리고 audit 정보만 남긴다
     expect(audits["screenshot-thumbnails"]).toMatchObject({ id: "screenshot-thumbnails" });
