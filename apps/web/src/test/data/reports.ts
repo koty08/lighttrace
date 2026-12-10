@@ -1,0 +1,411 @@
+// 실제 측정(www.naver.com, 2026-12-10, Lighthouse 13.7.0)에서 가져온 리포트 테스트 데이터.
+// 개선 제안은 3건, 위반 요소는 12개로 줄였다. 단위 테스트(src/test/fixtures.ts)와 E2E(e2e/fixtures.ts)가 함께 쓴다
+import type { components } from "../../shared/api/schema";
+
+type Audit = components["schemas"]["AuditResponse"];
+type LighthouseAudit = components["schemas"]["LighthouseAuditResponse"];
+
+export const COMPLETED_AUDIT: Audit = {
+  id: "01JF3K8Z5Q9X7V2M4N6P8R0T1W",
+  url: "https://www.naver.com",
+  status: "COMPLETED",
+  requestedAt: "2026-12-10T09:58:37.558990Z",
+  measuredAt: "2026-12-10T09:59:15.783Z",
+  scores: {
+    performance: 0.56,
+    accessibility: 0.85,
+  },
+  lighthouseVersion: "13.7.0",
+  categories: [
+    {
+      id: "accessibility",
+      title: "접근성",
+      score: 0.85,
+      passedCount: 25,
+      deductions: [
+        {
+          id: "aria-required-children",
+          title:
+            "하위 요소에 특정 `[role]`을(를) 포함해야 하는 ARIA `[role]` 지원 요소에 일부 또는 전체 하위 요소가 누락되었습니다.",
+          score: 0,
+          scoreDisplayMode: "binary",
+          weight: 10,
+          deduction: 4.5455,
+          nodeCount: 1,
+          displayValue: null,
+        },
+        {
+          id: "meta-viewport",
+          title:
+            '`[user-scalable="no"]`이(가) `<meta name="viewport">` 요소에서 사용되거나 `[maximum-scale]` 속성이 5보다 작음',
+          score: 0,
+          scoreDisplayMode: "binary",
+          weight: 10,
+          deduction: 4.5455,
+          nodeCount: 1,
+          displayValue: null,
+        },
+        {
+          id: "link-name",
+          title: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+          score: 0,
+          scoreDisplayMode: "binary",
+          weight: 7,
+          deduction: 3.1818,
+          nodeCount: 18,
+          displayValue: null,
+        },
+        {
+          id: "heading-order",
+          title: "제목 요소가 내림차순으로 표시되지 않음",
+          score: 0,
+          scoreDisplayMode: "binary",
+          weight: 3,
+          deduction: 1.3636,
+          nodeCount: 1,
+          displayValue: null,
+        },
+        {
+          id: "landmark-one-main",
+          title: "문서에 주요 랜드마크가 없습니다.",
+          score: 0,
+          scoreDisplayMode: "binary",
+          weight: 3,
+          deduction: 1.3636,
+          nodeCount: 1,
+          displayValue: null,
+        },
+      ],
+      suggestions: [],
+      metrics: [],
+    },
+    {
+      id: "performance",
+      title: "성능",
+      score: 0.56,
+      passedCount: 1,
+      deductions: [
+        {
+          id: "largest-contentful-paint",
+          title: "Largest Contentful Paint",
+          score: 0,
+          scoreDisplayMode: "numeric",
+          weight: 25,
+          deduction: 25,
+          nodeCount: 0,
+          displayValue: "12.3 초",
+        },
+        {
+          id: "first-contentful-paint",
+          title: "First Contentful Paint",
+          score: 0.26,
+          scoreDisplayMode: "numeric",
+          weight: 10,
+          deduction: 7.4,
+          nodeCount: 0,
+          displayValue: "3.9 초",
+        },
+        {
+          id: "speed-index",
+          title: "Speed Index",
+          score: 0.29,
+          scoreDisplayMode: "numeric",
+          weight: 10,
+          deduction: 7.1,
+          nodeCount: 0,
+          displayValue: "7.3 초",
+        },
+        {
+          id: "total-blocking-time",
+          title: "Total Blocking Time",
+          score: 0.86,
+          scoreDisplayMode: "numeric",
+          weight: 30,
+          deduction: 4.2,
+          nodeCount: 0,
+          displayValue: "240 밀리초",
+        },
+      ],
+      suggestions: [
+        {
+          id: "cache-insight",
+          title: "효율적인 캐시 수명 사용",
+          score: 0.5,
+          scoreDisplayMode: "metricSavings",
+          nodeCount: 0,
+          displayValue: "예상 절감 용량: 687KiB",
+        },
+        {
+          id: "forced-reflow-insight",
+          title: "강제 실행된 리플로우",
+          score: 0,
+          scoreDisplayMode: "numeric",
+          nodeCount: 0,
+          displayValue: null,
+        },
+        {
+          id: "render-blocking-insight",
+          title: "렌더링 차단 요청",
+          score: 0,
+          scoreDisplayMode: "metricSavings",
+          nodeCount: 0,
+          displayValue: "예상 절감 시간: 1,890밀리초",
+        },
+      ],
+      metrics: [
+        {
+          id: "first-contentful-paint",
+          title: "First Contentful Paint",
+          numericValue: 3870.644,
+          numericUnit: "millisecond",
+          displayValue: "3.9 초",
+          score: 0.26,
+        },
+        {
+          id: "largest-contentful-paint",
+          title: "Largest Contentful Paint",
+          numericValue: 12345.5788,
+          numericUnit: "millisecond",
+          displayValue: "12.3 초",
+          score: 0,
+        },
+        {
+          id: "total-blocking-time",
+          title: "Total Blocking Time",
+          numericValue: 235.5,
+          numericUnit: "millisecond",
+          displayValue: "240 밀리초",
+          score: 0.86,
+        },
+        {
+          id: "cumulative-layout-shift",
+          title: "Cumulative Layout Shift",
+          numericValue: 0,
+          numericUnit: "unitless",
+          displayValue: "0",
+          score: 1,
+        },
+        {
+          id: "speed-index",
+          title: "Speed Index",
+          numericValue: 7265.9565,
+          numericUnit: "millisecond",
+          displayValue: "7.3 초",
+          score: 0.29,
+        },
+      ],
+    },
+  ],
+  error: null,
+};
+
+export const LINK_NAME_DETAIL: LighthouseAudit = {
+  id: "link-name",
+  title: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+  description:
+    "인식하기 쉽고, 고유하고, 초점을 맞추기 쉬운 링크 텍스트(및 이미지가 링크로 사용되는 경우 이미지의 대체 텍스트)를 사용하면 스크린 리더 사용자의 탐색 환경을 개선할 수 있습니다. [링크 접근성을 높이는 방법 알아보기](https://dequeuniversity.com/rules/axe/4.14/link-name)",
+  score: 0,
+  scoreDisplayMode: "binary",
+  displayValue: null,
+  nodes: [
+    {
+      selector: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.naver.com/shorts/?mediaId=31999B29B81F9DB054EC2C15FDCBE3727E87&amp;s…" class="chf_link_thumb MM_CONTENT_LINK MM_nlog_contents _MM_homefeed_replay" target="_blank" data-clk="feedsncon" data-gdid="31999B29B81F9DB054EC2C15FDCBE3727E87" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;31999B29B81F9DB054EC2C15FDCBE372…" data-video-launch="VIEWER_SHORT_FORM" data-video-cid="31999B29B81F9DB054EC2C15FDCBE3727E87" data-video-rec-type="AIRS" data-video-service-type="CLIP" …>',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.naver.com/shorts/?mediaId=F52DA46ED097AFF4A327400AB2C04A485991&amp;s…" class="chf_link_thumb MM_CONTENT_LINK MM_nlog_contents _MM_homefeed_replay" target="_blank" data-clk="feedsncon" data-gdid="F52DA46ED097AFF4A327400AB2C04A485991" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;F52DA46ED097AFF4A327400AB2C04A48…" data-video-launch="VIEWER_SHORT_FORM" data-video-cid="F52DA46ED097AFF4A327400AB2C04A485991" data-video-rec-type="AIRS" data-video-service-type="CLIP" …>',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://in.naver.com/ailee__k/contents/internal/1025675088460640" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445BDF2D3" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224508375763&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://in.naver.com/ailee__k/contents/internal/1025675088460640" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445BDF2D3" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224508375763&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://in.naver.com/ailee__k/contents/internal/1025675088460640" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445BDF2D3" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224508375763&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://in.naver.com/ailee__k/contents/internal/1025675088460640" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445BDF2D3" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224508375763&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://in.naver.com/ailee__k/contents/internal/1025675088460640" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445BDF2D3" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224508375763&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.naver.com/shorts/?mediaId=DA2F1B2F547491EC62E57E48F7778B839E76&amp;s…" class="chf_link_thumb MM_CONTENT_LINK MM_nlog_contents _MM_homefeed_replay" target="_blank" data-clk="feedsncon" data-gdid="DA2F1B2F547491EC62E57E48F7778B839E76" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;DA2F1B2F547491EC62E57E48F7778B83…" data-video-launch="VIEWER_SHORT_FORM" data-video-cid="DA2F1B2F547491EC62E57E48F7778B839E76" data-video-rec-type="AIRS" data-video-service-type="CLIP" …>',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_card > div.chf_feed_wrap > div.chf_feed_thumb > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.blog.naver.com/madebaseball/224510362533" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445DC43A5" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224510362533&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.blog.naver.com/madebaseball/224510362533" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445DC43A5" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224510362533&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.blog.naver.com/madebaseball/224510362533" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445DC43A5" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224510362533&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+    {
+      selector: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+      snippet:
+        '<a href="https://m.blog.naver.com/madebaseball/224510362533" class="chf_link_thumb MM_nlog_contents _MM_homefeed_replay MM_CONTENT_LINK type_s…" target="_blank" data-clk="feedsncon" data-gdid="90000003_000000000000003445DC43A5" data-clk-disabled="true" data-nlog-area="homefeed.single_normal.item" data-nlog-noimp="true" data-nlog-params="{&quot;template&quot;:&quot;single_normal&quot;,&quot;content_id&quot;:&quot;224510362533&quot;,&quot;content_id_origin…">',
+      explanation:
+        "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+      nodeLabel: "div.chf_feed_thumb > div.comp_snap_list > div.comp_snap_item > a.chf_link_thumb",
+    },
+  ],
+  tables: [],
+};
+
+export const RENDER_BLOCKING_DETAIL: LighthouseAudit = {
+  id: "render-blocking-insight",
+  title: "렌더링 차단 요청",
+  description:
+    "요청으로 인해 페이지의 초기 렌더링이 차단되어 LCP가 지연될 수 있습니다. [지연 또는 인라인 처리](https://developer.chrome.com/docs/performance/insights/render-blocking)하면 이러한 네트워크 요청이 주요 경로에서 벗어날 수 있습니다.",
+  score: 0,
+  scoreDisplayMode: "metricSavings",
+  displayValue: "예상 절감 시간: 1,890밀리초",
+  nodes: [],
+  tables: [
+    {
+      headings: [
+        {
+          key: "url",
+          label: "URL",
+          valueType: "url",
+        },
+        {
+          key: "totalBytes",
+          label: "전송 크기",
+          valueType: "bytes",
+        },
+        {
+          key: "wastedMs",
+          label: "시간",
+          valueType: "timespanMs",
+        },
+      ],
+      rows: [
+        [
+          {
+            type: "url",
+            text: "https://mm.pstatic.net/css/ncache/build/w_new.95560fac.css",
+            number: null,
+          },
+          {
+            type: "bytes",
+            text: null,
+            number: 181554,
+          },
+          {
+            type: "timespanMs",
+            text: null,
+            number: 1819,
+          },
+        ],
+        [
+          {
+            type: "url",
+            text: "https://mm.pstatic.net/css/build/main.30e3e36a.css",
+            number: null,
+          },
+          {
+            type: "bytes",
+            text: null,
+            number: 5826,
+          },
+          {
+            type: null,
+            text: null,
+            number: null,
+          },
+        ],
+        [
+          {
+            type: "url",
+            text: "https://mm.pstatic.net/css/build/vendors.b00a8a5a.css",
+            number: null,
+          },
+          {
+            type: "bytes",
+            text: null,
+            number: 18639,
+          },
+          {
+            type: null,
+            text: null,
+            number: null,
+          },
+        ],
+        [
+          {
+            type: "url",
+            text: "https://mm.pstatic.net/js/build/index_head.bcbf1962.js",
+            number: null,
+          },
+          {
+            type: "bytes",
+            text: null,
+            number: 26664,
+          },
+          {
+            type: "timespanMs",
+            text: null,
+            number: 165,
+          },
+        ],
+      ],
+    },
+  ],
+};

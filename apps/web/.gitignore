@@ -1,3 +1,9 @@
 # Playwright
 playwright-report/
 test-results/
+
+# TanStack Router 플러그인 임시 파일
+.tanstack/
+
+# Impeccable 리뷰용 캡처 (작업 자료)
+.impeccable/review/

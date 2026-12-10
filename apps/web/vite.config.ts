@@ -23,5 +23,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // 날짜 표시는 브라우저 시간대를 따른다. 테스트는 E2E(playwright.config.ts)와 같은 시간대로 고정한다
+    env: { TZ: "Asia/Seoul" },
   },
 });

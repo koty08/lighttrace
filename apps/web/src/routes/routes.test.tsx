@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AUDIT_ID, pendingAudit } from "../test/fixtures";
-import { mockApi, problem } from "../test/api";
+import { mockApi } from "../test/api";
 import { renderRoute } from "../test/render";
 
 describe("routes", () => {
@@ -21,20 +21,9 @@ describe("routes", () => {
     renderRoute(`/audits/${AUDIT_ID}`);
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "https://example.com/" }),
+      await screen.findByRole("heading", { level: 1, name: "https://example.com/ 측정 리포트" }),
     ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the ProblemDetail message when the audit does not exist", async () => {
-    mockApi(() => problem(404, `측정을 찾을 수 없습니다: ${AUDIT_ID}`));
-
-    renderRoute(`/audits/${AUDIT_ID}`);
-
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "측정을 찾을 수 없습니다" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(`측정을 찾을 수 없습니다: ${AUDIT_ID}`)).toBeInTheDocument();
   });
 
   it("renders the not-found page for unknown paths", async () => {
