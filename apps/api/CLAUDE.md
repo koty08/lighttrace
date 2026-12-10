@@ -47,6 +47,13 @@ com.lighttrace.api
 - 에러 응답은 Spring의 `ProblemDetail`(RFC 9457) 형식으로 통일하고, `common`의 `@RestControllerAdvice`에서 처리한다
 - 입력 검증은 Bean Validation(`@Valid`)을 쓴다
 - 엔드포인트는 `/api/v1/...` 아래에 두고, springdoc 어노테이션으로 설명을 단다
+- web은 커밋된 OpenAPI 문서 `openapi.json`에서 타입을 생성한다. 그래서 응답 DTO는 다음을 지킨다 (`common/config/OpenApiConfig`, `OpenApiSnapshotTests`, `OpenApiDocsTests`)
+  - 응답에서 참조되는 스키마의 필드는 모두 required로 표시된다(Jackson이 null까지 내보내므로). null이 될 수 있는 필드에는 jspecify `@Nullable`을 단다. 빠뜨리면 web 타입이 non-null이 된다
+  - 요청 DTO의 required는 Bean Validation(`@NotBlank` 등)이 정한 그대로다. 요청과 응답에 같은 DTO를 쓰면 응답 기준(전부 required)이 되니 나눠 둔다
+  - 에러 응답(`@ApiResponse` 4xx)에는 `content`로 `ProblemDetail` 스키마를 단다
+  - 컨트롤러·DTO를 바꾸면 `./gradlew test`가 `openapi.json`을 갱신한다(`OpenApiSnapshotTests`, 컨트롤러와 springdoc만 띄워 Docker 불필요). `CI=true`에서는 갱신하지 않고 다르면 실패한다. 갱신된 `openapi.json`과, web 명령(`pnpm --filter @lighttrace/web typecheck` 등)이 다시 만든 `schema.d.ts`를 함께 커밋한다
+  - 파일을 쓰는 테스트는 `OpenApiSnapshotTests` 하나다. 전체 앱 문서와 같은지는 `OpenApiDocsTests`(integration)가 쓰지 않고 비교만 하며, 다르면 로컬에서도 실패한다. 실패하면 슬라이스(`@WebMvcTest`)에 뜨지 않는 springdoc 설정(새 컨트롤러, `@Bean OpenAPI` 등)이 있는지 보고 슬라이스에 `@Import`한다
+  - `openapi.json`이 없으면 만들지 않고 실패한다(작업 디렉터리를 잘못 잡았을 때 엉뚱한 곳에 생기지 않게). 경로는 Gradle이 시스템 속성으로 넘긴다
 - `@Transactional`은 service 계층에만 붙인다
 
 ## DB 규칙

@@ -172,7 +172,15 @@ exchange "audit.dlx" (direct, durable)
   - **측정 진행 상태는 폴링**: 측정은 수십 초~몇 분 걸리므로 `refetchInterval` 폴링으로 충분하다. 실시간성이 더 중요해지면 SSE를 검토한다
   - **OpenAPI 타입 생성** (openapi-typescript + openapi-fetch): springdoc이 만든 문서에서 타입을 생성하면 api와 web의 타입이 어긋나지 않는다
   - **기능별 폴더 구조**: 측정, 대상, KWCAG처럼 기능 단위로 코드를 모아 api 서버의 도메인별 패키지와 구조를 맞춘다
-  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사를 넣는다
+  - **OpenAPI 문서를 타입 생성에 맞춘다**: springdoc 기본 문서는 `required`가 없어 모든 필드가 선택 필드(`?`)로 생성되는데, 실제 응답은 필드를 빼지 않고 null을 담는다. api의 `OpenApiConfig`가 응답에서 참조되는 스키마(참조를 따라 닿는 것까지)의 모든 속성을 required로 표시하고, null이 될 수 있는 필드는 jspecify `@Nullable`로 `type: [..., "null"]`이 되게 했다(springdoc `java-nullable-property-customizer`). 생성 타입은 `field: T` 또는 `field: T | null`이다. 에러 응답에는 ProblemDetail 스키마를 달아 openapi-fetch의 에러 타입이 된다. 요청 DTO는 Bean Validation이 정한 required를 그대로 둔다. 고려한 Jackson `NON_NULL`(null 필드 생략)은 선택 필드 타입과 맞지만 api 응답 형식이 바뀐다
+  - **OpenAPI 문서를 파일로 커밋하고, 타입은 그 파일에서 자동 생성한다**: api의 `openapi.json`이 HTTP API의 계약 파일이다(큐 메시지의 `packages/schema`와 같은 방식)
+    - api: `OpenApiSnapshotTests`가 컨트롤러와 springdoc만 띄워(Docker 불필요) 문서를 만들고 `openapi.json`과 비교한다. 로컬에서는 다르면 파일을 다시 쓰고, CI(`CI=true`)에서는 실패한다. DTO를 바꾼 개발자는 평소처럼 `./gradlew test`만 돌리면 된다. 전체 앱의 문서가 같은지는 `OpenApiDocsTests`(integration)가 같은 파일과 비교만 해서 확인한다(파일을 쓰는 곳은 하나로 둔다)
+    - web: `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 `openapi.json`에서 `schema.d.ts`를 생성한다. DTO 변경이 web 코드를 깨면 web 타입 검사에서 바로 드러난다. `schema.d.ts`도 커밋해 클론 직후 IDE가 타입을 알고 PR diff에 타입 변화가 보이게 한다
+    - CI(워크플로는 7단계 전후에 만든다): `CI=true ./gradlew test`로 문서가 최신인지, `pnpm --filter @lighttrace/web check:api-types`로 생성 타입이 커밋본과 같은지, `pnpm typecheck`로 web 코드가 새 타입에 맞는지 검사한다
+    - 고려한 선택지: api 서버에서 매번 문서를 받아 생성하는 방식은 서버(DB·RabbitMQ 포함)를 띄워야 하고 갱신을 잊기 쉽다. pre-commit 훅에서 생성하면 커밋마다 Spring을 띄워야 한다. springdoc Gradle 플러그인도 앱 전체를 띄운다
+  - **TypeScript 해석**: Vite가 번들하므로 web만 `moduleResolution: Bundler`(확장자 없는 상대 import)를 쓴다. 나머지 패키지는 Node에서 바로 실행하므로 NodeNext를 유지한다
+  - **테스트**: 단위·라우트 테스트는 Vitest + Testing Library(jsdom)로 실제 라우터와 loader를 거쳐 그리고 fetch만 바꾼다. E2E는 Playwright로 프로덕션 빌드를 띄우고 `page.route`로 api 응답을 고정한다. 화면·접근성 검사를 api·worker와 떼어 빠르게 돌리기 위해서고, 실제 측정 흐름 전체는 api의 `e2eTest`(4.8)가 맡는다. E2E는 브라우저 설치가 필요해 루트 `pnpm test`에 넣지 않았다
+  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사(WCAG 2.2 AA + best-practice)를 넣는다. ESLint에 jsx-a11y strict 규칙을 켠다
 - 세부 규칙은 `apps/web/CLAUDE.md`
 
 ### 4.7 LHR은 요청한 카테고리의 audit만 저장
@@ -283,6 +291,7 @@ exchange "audit.dlx" (direct, durable)
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
    - 끝난 것
      - 리포트 조회 확장: 카테고리별 감점 내역·개선 제안·성능 지표, Lighthouse 버전, audit별 위반 요소 상세 조회, Lighthouse 한국어 로케일 (4.10)
+     - web 스캐폴딩: Vite + React + TanStack Router/Query + Tailwind, OpenAPI 타입 생성과 required·nullable 표시, Vitest·Playwright(axe) 테스트 구성 (4.6)
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
 7. 배포

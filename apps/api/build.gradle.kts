@@ -59,11 +59,18 @@ val workerFiles = fileTree(repoRoot) {
 	exclude("**/node_modules/**", "**/dist/**")
 }
 
+// web이 타입을 생성하는 OpenAPI 문서. OpenApiSnapshotTests가 로컬에서는 갱신하고 CI(CI=true)에서는 검사한다
+val openApiSnapshot = layout.projectDirectory.file("openapi.json")
+val ciMode = providers.environmentVariable("CI").orElse("")
+
 tasks.test {
 	useJUnitPlatform {
 		excludeTags("integration", "e2e")
 	}
 	inputs.files(schemaFiles).withPropertyName("schemaFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.files(openApiSnapshot).withPropertyName("openApiSnapshot").withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.property("ci", ciMode)
+	systemProperty("lighttrace.openapi-snapshot", openApiSnapshot.asFile.absolutePath)
 }
 
 val integrationTest = tasks.register<Test>("integrationTest") {
@@ -75,6 +82,9 @@ val integrationTest = tasks.register<Test>("integrationTest") {
 		includeTags("integration")
 	}
 	inputs.files(schemaFiles).withPropertyName("schemaFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.files(openApiSnapshot).withPropertyName("openApiSnapshot").withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.property("ci", ciMode)
+	systemProperty("lighttrace.openapi-snapshot", openApiSnapshot.asFile.absolutePath)
 	failOnNoDiscoveredTests = false
 	shouldRunAfter(tasks.test)
 }
