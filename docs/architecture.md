@@ -218,6 +218,23 @@ exchange "audit.dlx" (direct, durable)
   - api: `MEASUREMENT_ABORTED`(요청이 `audit.dlq`로 감), `RESULT_REJECTED`(결과가 `audit.dlq`로 감), `PUBLISH_FAILED`(요청 발행 실패)
 - `audit.result` v1 스키마의 status 설명에는 "FAILED는 재시도해도 소용없는 실패"라고 적혀 있지만, 이제 재시도를 마친 실패도 FAILED로 보낸다. 필드와 값의 형식은 그대로라 버전을 올리지 않았다 (`packages/schema/README.md`)
 
+### 4.10 리포트 조회: 카테고리별 감점 장부와 상세 분리
+
+- **결정**: `GET /api/v1/audits/{id}`는 저장된 LHR에서 카테고리별 리포트(`categories`)를 계산해 돌려주고, audit 하나의 위반 요소와 details 표는 `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 따로 조회한다. 계산은 `audit/service/LhrReport`
+- **카테고리 리포트**: 점수, Lighthouse 카테고리 이름, 통과한 audit 수, 감점 내역(`deductions`), 감점 없는 개선 제안(`suggestions`), 성능 지표(`metrics`). 응답에는 `lighthouseVersion`도 담는다. 3단계의 평평한 `audits` 목록은 이것으로 바꿨다 (쓰는 곳이 없어 남겨 두지 않았다)
+- **감점** = 100 × weight × (1 − score) ÷ 카테고리 weight 합계. weight는 LHR `categories.*.auditRefs` 값이다
+  - Lighthouse 카테고리 점수는 weight 가중 평균이므로, 감점 합계와 점수를 더하면 100이 된다. Lighthouse가 카테고리 점수를 소수 둘째 자리로 반올림하므로 그만큼(0.5점 이내)은 어긋난다
+  - notApplicable·manual·informative audit은 Lighthouse가 weight를 0으로 바꿔 저장하므로 LHR의 weight 합계를 그대로 분모로 쓴다
+  - weight가 있는데 오류로 점수를 내지 못한 audit(`scoreDisplayMode: error`)은 감점을 null로 두고 맨 뒤에 놓는다. 이때는 Lighthouse도 카테고리 점수를 null로 낸다
+  - api는 반올림하지 않은 감점을 돌려주고, 화면 표시용 반올림은 web이 한다. 감점을 소수 첫째 자리로 보여 줄 때 최대잔여법으로 나눠 감점 합계가 정확히 100 − 점수가 되게 한다. 장부의 모든 행에서 잔액이 앞 행 잔액 − 감점으로 맞아떨어지게 하기 위해서다
+- **감점 없는 개선 제안**: weight가 0이고 통과하지 못한 audit(성능 insight·진단 등). hidden 그룹은 뺀다
+- **상세 분리**: 위반 요소는 audit당 100개를 넘기도 해서 목록 조회에 넣지 않고, 장부 행을 펼칠 때 audit 하나만 jsonb에서 꺼내 읽는다(`lhr -> 'audits' -> :id`)
+  - `nodes`: details 표 한 행에서 처음 나오는 요소 값(`type: node`)의 selector·snippet·explanation·nodeLabel. 감점 내역의 `nodeCount`도 이 수다
+  - `tables`: 요소 열만 있는 표(접근성 audit)를 뺀 details 표. 칸은 값 종류(`type`)와 글자(`text`)·숫자(`number`)로 정규화한다. `list` 형식(insight)이면 안의 표를 모두 꺼낸다
+- **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 번역 문구가 어색한 접근성 audit 제목은 5단계 KWCAG 매핑에서 직접 쓴 문구로 덮는다. axe가 만드는 `explanation`은 영어로 남을 수 있다
+  - Lighthouse가 만드는 다른 문구도 한국어가 된다: 측정 실패 시 `runtimeError.message`(FAILED 결과의 `error.message`로 사용자에게 그대로 나간다), `runWarnings`, 카테고리·그룹 이름
+- **고려한 선택지**: 감점 계산을 web에서 LHR 원본으로 하는 방법은 LHR 전체(수백 KB)를 브라우저로 보내야 하고, 계산 규칙이 화면 코드에 묶인다
+
 ## 5. 측정 신뢰성
 
 - **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. performance를 요청하면 같은 설정으로 3회(worker `AUDIT_RUNS`) 측정해 중앙값을 저장한다. 접근성만 요청하면 점수가 실행마다 거의 같아 1회만 잰다
@@ -262,8 +279,10 @@ exchange "audit.dlx" (direct, durable)
      - performance 측정 추가와 3회 측정 중앙값, 성능 지표 값 저장과 hidden 그룹 details 제외 (4.7, 5절)
    - 다음 단계로 넘긴 것
      - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 6단계에서 한다
-     - 조회 응답의 실패 audit 목록(`audits`)은 performance와 accessibility audit이 섞여 가중치 순으로 나온다. 카테고리별로 나누는 것은 4단계 리포트 화면에서 정한다
+     - ~~조회 응답의 실패 audit 목록을 카테고리별로 나누기~~ → 4단계에서 카테고리별 감점 내역으로 바꿨다 (4.10)
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
+   - 끝난 것
+     - 리포트 조회 확장: 카테고리별 감점 내역·개선 제안·성능 지표, Lighthouse 버전, audit별 위반 요소 상세 조회, Lighthouse 한국어 로케일 (4.10)
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
 7. 배포
@@ -271,6 +290,7 @@ exchange "audit.dlx" (direct, durable)
 ## 9. 열린 질문
 
 - ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정은 지표 값(`numericValue`)과 리포트에 보이는 audit의 details만 남기고 trace·filmstrip은 저장하지 않는다
+- 측정 조건(실행 횟수, Lighthouse 버전·설정)을 측정마다 기록할지. 지금은 실행 횟수(`AUDIT_RUNS`)가 결과 메시지에 없어 리포트의 "3회 측정 중앙값" 문구를 고정값으로 보여 준다. 원칙 "설정이 다른 측정을 같은 추이선에 섞지 않는다"를 지키려면 6단계 추이 전에 `audit.result` v2로 담는다
 - KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
 - 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
 - 사용자 인증 방식
