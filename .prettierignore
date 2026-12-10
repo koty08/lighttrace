@@ -6,3 +6,6 @@ apps/api
 
 # 문서는 손으로 쓴 서식을 유지한다
 *.md
+
+# Impeccable 도구가 쓰는 설정·브리프·작업 파일
+.impeccable
