@@ -1,0 +1,541 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T13:56:36.652Z",
+  "title": "Design System: LightTrace",
+  "extensions": {
+    "colorMeta": {
+      "bar": {
+        "role": "primary",
+        "displayName": "통장 청록",
+        "canonical": "#1f4d43",
+        "oklch": "oklch(38.5% 0.053 176.9)",
+        "tonalRamp": [
+          "#080c0b",
+          "#192824",
+          "#2a463f",
+          "#3d675d",
+          "#5d8b7f",
+          "#8dada4",
+          "#bdcfca",
+          "#e9f0ee"
+        ]
+      },
+      "bar-deep": {
+        "role": "primary",
+        "displayName": "깊은 청록",
+        "canonical": "#173d35",
+        "oklch": "oklch(33.0% 0.046 177.5)",
+        "tonalRamp": [
+          "#080c0b",
+          "#1b2724",
+          "#2e453f",
+          "#42665d",
+          "#638a80",
+          "#90aca4",
+          "#bfcfca",
+          "#eaf0ee"
+        ]
+      },
+      "bar-line": {
+        "role": "primary",
+        "displayName": "청록 괘선",
+        "canonical": "#4f8274",
+        "oklch": "oklch(56.6% 0.059 174.7)",
+        "tonalRamp": [
+          "#070c0b",
+          "#172823",
+          "#28473e",
+          "#39685c",
+          "#598c7e",
+          "#8aaea3",
+          "#bbd0c9",
+          "#e9f0ee"
+        ]
+      },
+      "bar-ink": {
+        "role": "primary",
+        "displayName": "바 글자",
+        "canonical": "#eef4ef",
+        "oklch": "oklch(96.1% 0.009 150.7)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#232423",
+          "#3d413e",
+          "#5a5f5b",
+          "#7c827d",
+          "#a2a6a2",
+          "#c9cbc9",
+          "#eeefee"
+        ]
+      },
+      "bar-muted": {
+        "role": "primary",
+        "displayName": "바 보조 글자",
+        "canonical": "#c3d8cc",
+        "oklch": "oklch(86.3% 0.028 160.8)",
+        "tonalRamp": [
+          "#0a0c0b",
+          "#1f2622",
+          "#37433c",
+          "#516259",
+          "#72867b",
+          "#9ba9a1",
+          "#c5cdc8",
+          "#ecefed"
+        ]
+      },
+      "debit": {
+        "role": "secondary",
+        "displayName": "감점 적색",
+        "canonical": "#b3261e",
+        "oklch": "oklch(50.1% 0.178 28.7)",
+        "tonalRamp": [
+          "#150705",
+          "#40130f",
+          "#721d16",
+          "#a8241d",
+          "#d64a3d",
+          "#e88577",
+          "#f6bab0",
+          "#ffe8e4"
+        ]
+      },
+      "debit-wash": {
+        "role": "secondary",
+        "displayName": "감점 바탕",
+        "canonical": "#f6e3df",
+        "oklch": "oklch(93.0% 0.022 31.8)",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#282321",
+          "#473d3b",
+          "#695a56",
+          "#8d7c78",
+          "#aea19f",
+          "#d0c9c7",
+          "#f1eeed"
+        ]
+      },
+      "clause": {
+        "role": "tertiary",
+        "displayName": "조항 청색",
+        "canonical": "#2f5fa7",
+        "oklch": "oklch(49.0% 0.127 258.4)",
+        "tonalRamp": [
+          "#070b13",
+          "#14243c",
+          "#213f6c",
+          "#2f5ca0",
+          "#4f80cb",
+          "#82a6dc",
+          "#b7ccec",
+          "#e7effc"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "민트 지면",
+        "canonical": "#eef4ef",
+        "oklch": "oklch(96.1% 0.009 150.7)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#232423",
+          "#3d413e",
+          "#5a5f5b",
+          "#7c827d",
+          "#a2a6a2",
+          "#c9cbc9",
+          "#eeefee"
+        ]
+      },
+      "paper-open": {
+        "role": "neutral",
+        "displayName": "펼친 지면",
+        "canonical": "#e2ece5",
+        "oklch": "oklch(93.4% 0.014 155.6)",
+        "tonalRamp": [
+          "#0a0b0b",
+          "#222523",
+          "#3c413e",
+          "#58605a",
+          "#7a837d",
+          "#a0a6a2",
+          "#c8ccc9",
+          "#edefee"
+        ]
+      },
+      "paper-raised": {
+        "role": "neutral",
+        "displayName": "밝은 지면",
+        "canonical": "#f7faf7",
+        "oklch": "oklch(98.2% 0.005 145.5)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#232423",
+          "#3f403f",
+          "#5c5e5c",
+          "#7e817e",
+          "#a3a5a3",
+          "#cacbca",
+          "#eeeeee"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "남색 잉크",
+        "canonical": "#1d2a44",
+        "oklch": "oklch(28.7% 0.051 263.3)",
+        "tonalRamp": [
+          "#090b0e",
+          "#1f242e",
+          "#364052",
+          "#4f5e7a",
+          "#7080a0",
+          "#99a5bc",
+          "#c4cbd8",
+          "#eceff4"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "흐린 잉크",
+        "canonical": "#4b5a73",
+        "oklch": "oklch(46.5% 0.045 260.5)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#1f242d",
+          "#374050",
+          "#505e76",
+          "#71819c",
+          "#99a5b9",
+          "#c4cbd7",
+          "#eceff3"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "옅은 잉크",
+        "canonical": "#5d6a80",
+        "oklch": "oklch(52.2% 0.038 260.9)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#20242c",
+          "#38404e",
+          "#525e73",
+          "#738198",
+          "#9ba5b6",
+          "#c5cbd5",
+          "#eceff2"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "괘선",
+        "canonical": "#b9cdbf",
+        "oklch": "oklch(82.9% 0.029 155.2)",
+        "tonalRamp": [
+          "#0a0c0a",
+          "#202622",
+          "#38433b",
+          "#526257",
+          "#738679",
+          "#9ba99f",
+          "#c5cdc7",
+          "#ecefed"
+        ]
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "옅은 괘선",
+        "canonical": "#cbdacf",
+        "oklch": "oklch(87.4% 0.022 154.1)",
+        "tonalRamp": [
+          "#0a0c0a",
+          "#212522",
+          "#3a423c",
+          "#556158",
+          "#77847a",
+          "#9ea8a0",
+          "#c6ccc8",
+          "#edefed"
+        ]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "선택 하늘색",
+        "canonical": "#c3dcf0",
+        "oklch": "oklch(88.2% 0.038 242.2)",
+        "tonalRamp": [
+          "#090b0d",
+          "#1e252b",
+          "#34424d",
+          "#4c6071",
+          "#6d8396",
+          "#97a7b4",
+          "#c2ccd4",
+          "#ebeff2"
+        ]
+      },
+      "grade-good": {
+        "role": "grade",
+        "displayName": "좋음",
+        "canonical": "#1d6b3c",
+        "oklch": "oklch(46.9% 0.106 152.6)",
+        "tonalRamp": [
+          "#060d08",
+          "#122a1a",
+          "#1d4a2d",
+          "#276e41",
+          "#499261",
+          "#81b38e",
+          "#b7d3bd",
+          "#e7f2e9"
+        ]
+      },
+      "grade-average": {
+        "role": "grade",
+        "displayName": "보통",
+        "canonical": "#8a4b00",
+        "oklch": "oklch(47.9% 0.112 59.9)",
+        "tonalRamp": [
+          "#100905",
+          "#341e0c",
+          "#5c350f",
+          "#884d0d",
+          "#b16e33",
+          "#ca9972",
+          "#e1c4ae",
+          "#f7ece4"
+        ]
+      },
+      "grade-poor": {
+        "role": "grade",
+        "displayName": "나쁨",
+        "canonical": "#b3261e",
+        "oklch": "oklch(50.1% 0.178 28.7)",
+        "tonalRamp": [
+          "#150705",
+          "#40130f",
+          "#721d16",
+          "#a8241d",
+          "#d64a3d",
+          "#e88577",
+          "#f6bab0",
+          "#ffe8e4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "점수",
+        "purpose": "점수 칸의 카테고리 점수만. 56px(lg) / 44px(sm) / 40px."
+      },
+      "headline": {
+        "displayName": "측정 주소",
+        "purpose": "리포트 헤더의 주소. 모바일 20px, 72자 넘으면 가운데 줄임."
+      },
+      "balance-total": {
+        "displayName": "합계 잔액",
+        "purpose": "장부 마지막 현재 점수 행의 잔액. 모바일 20px."
+      },
+      "title": {
+        "displayName": "구역 제목",
+        "purpose": "장부 아래 구역 제목."
+      },
+      "body": {
+        "displayName": "본문",
+        "purpose": "장부 셀, 탭, 버튼. 숫자는 700."
+      },
+      "label": {
+        "displayName": "보조",
+        "purpose": "측정 정보, 점수 칸 이름, 상세 소제목과 상세 표."
+      },
+      "column-head": {
+        "displayName": "열 머리",
+        "purpose": "장부 열 머리(흐린 잉크), 행 아래 보조 줄."
+      },
+      "mono": {
+        "displayName": "고정폭",
+        "purpose": "snippet 상자. 본문 속 코드 조각은 0.88em. tabular-nums를 끈다."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 6px 16px color-mix(in srgb, var(--color-ink) 14%, transparent)",
+        "purpose": "상단 바 입력칸 아래 떠서 내용을 덮는 오류 메시지 하나에만."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "장부 찍힘(ledger-stamp)의 감속."
+      },
+      {
+        "name": "ledger-stamp",
+        "value": "900ms ease-out-expo backwards, 행마다 60ms 지연, color-mix(in srgb, var(--color-clause) 5%, transparent) → transparent",
+        "purpose": "측정 중이던 화면에서 측정이 끝나 장부가 찍히는 순간에만 한 번(끝난 리포트를 열거나 탭을 바꿀 때는 없음). 배경만 움직이고 reduced motion에서는 없다. 최고 농도 0.05는 ink-soft 12px 글자의 4.5:1이 정한 상한."
+      },
+      {
+        "name": "chevron",
+        "value": "transform 200ms ease-out",
+        "purpose": "장부 행 펼침 꺾쇠의 90° 회전."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px",
+        "purpose": "여백 32px, 순번·위반 요소 열 표시"
+      },
+      {
+        "name": "md",
+        "value": "768px",
+        "purpose": "KWCAG(audit ID) 열 표시"
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "300px 점수 칸 + 장부 두 칸, 세로 괘선이 화면 아래까지"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "측정하기 버튼",
+      "kind": "button",
+      "refersTo": "bar-submit",
+      "description": "상단 바 위의 주 행동. 바 글자 바탕에 청록 글자로 뒤집는다.",
+      "html": "<div class=\"ds-bar-strip\"><button class=\"ds-btn-submit\" type=\"button\">측정하기</button></div>",
+      "css": ".ds-bar-strip{background:var(--color-bar);padding:11px 16px;display:inline-block}.ds-btn-submit{height:34px;padding:0 16px;border:0;border-radius:4px;background:var(--color-bar-ink);color:var(--color-bar);font:700 14px/1 \"Pretendard Variable\",Pretendard,system-ui,sans-serif;cursor:pointer}.ds-btn-submit:focus-visible{outline:2px solid var(--color-bar-ink);outline-offset:2px}.ds-btn-submit:disabled{opacity:.7}"
+    },
+    {
+      "name": "링크 복사 버튼",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "지면 위의 보조 행동. 1px 잉크 테두리, hover에서 잉크 바탕으로 뒤집힌다.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">리포트 링크 복사</button>",
+      "css": ".ds-btn-outline{height:34px;padding:0 14px;border:1px solid var(--color-ink);border-radius:4px;background:transparent;color:var(--color-ink);font:400 14px/1 \"Pretendard Variable\",Pretendard,system-ui,sans-serif;cursor:pointer}.ds-btn-outline:hover{background:var(--color-ink);color:var(--color-paper)}.ds-btn-outline:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}"
+    },
+    {
+      "name": "다시 측정 버튼",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "실패 행 안에서만 쓰는 잉크 버튼.",
+      "html": "<button class=\"ds-btn-ink\" type=\"button\">다시 측정</button>",
+      "css": ".ds-btn-ink{height:32px;padding:0 14px;border:0;border-radius:4px;background:var(--color-ink);color:var(--color-paper);font:600 13px/1 \"Pretendard Variable\",Pretendard,system-ui,sans-serif;cursor:pointer}.ds-btn-ink:hover{background:color-mix(in srgb,var(--color-ink) 85%,transparent)}.ds-btn-ink:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}"
+    },
+    {
+      "name": "상단 바 주소 입력",
+      "kind": "input",
+      "refersTo": "bar-input",
+      "description": "상단 바 위의 측정 주소 입력. 깊은 청록 바탕, 청록 괘선.",
+      "html": "<div class=\"ds-bar-strip\"><input class=\"ds-input-bar\" type=\"url\" placeholder=\"측정할 주소 (https://…)\" aria-label=\"측정할 주소\"></div>",
+      "css": ".ds-bar-strip{background:var(--color-bar);padding:11px 16px;display:inline-block}.ds-input-bar{height:34px;width:320px;padding:0 12px;border:1px solid var(--color-bar-line);border-radius:4px;background:var(--color-bar-deep);color:var(--color-bar-ink);font:400 14px \"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-input-bar::placeholder{color:var(--color-bar-muted)}.ds-input-bar:focus-visible{outline:2px solid var(--color-bar-ink);outline-offset:2px}"
+    },
+    {
+      "name": "상단 바",
+      "kind": "nav",
+      "refersTo": "bar",
+      "description": "56px 짙은 청록 띠. 로고, 있는 기능만 보이는 내비(현재 위치는 2px 밑줄).",
+      "html": "<header class=\"ds-bar\"><a class=\"ds-bar-logo\" href=\"#\"><svg aria-hidden=\"true\" viewBox=\"0 0 32 32\" width=\"24\" height=\"24\"><rect width=\"32\" height=\"32\" rx=\"6\" fill=\"var(--color-bar-deep)\"/><path d=\"M6 9h7v5h6v5h7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>LightTrace</a><a class=\"ds-bar-nav\" href=\"#\" aria-current=\"page\">측정</a></header>",
+      "css": ".ds-bar{display:flex;align-items:stretch;gap:40px;height:56px;padding:0 32px;background:var(--color-bar);color:var(--color-bar-ink);font-family:\"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-bar-logo{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;font-size:18px;font-weight:800;letter-spacing:-0.01em}.ds-bar-nav{display:flex;align-items:center;color:inherit;text-decoration:none;font-size:14px;border-bottom:2px solid var(--color-bar-ink)}.ds-bar a:focus-visible{outline:2px solid var(--color-bar-ink);outline-offset:2px}"
+    },
+    {
+      "name": "카테고리 탭",
+      "kind": "nav",
+      "refersTo": "tab-current",
+      "description": "장부 위 링크 탭. 현재 탭은 아래 변이 지면으로 덮인 서류철 탭.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"카테고리\"><a class=\"ds-tab ds-tab-current\" href=\"#\" aria-current=\"page\">접근성 감점 내역 5건</a><a class=\"ds-tab\" href=\"#\">성능 감점 내역 4건</a></nav>",
+      "css": ".ds-tabs{display:flex;border-bottom:1px solid var(--color-ink);background:var(--color-paper);font-family:\"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-tab{padding:8px 16px;border:1px solid transparent;font-size:14px;color:var(--color-ink-muted);text-decoration:none}.ds-tab:hover{color:var(--color-ink);text-decoration:underline}.ds-tab-current{margin-bottom:-1px;border-color:var(--color-ink);border-bottom-color:var(--color-paper);background:var(--color-paper);color:var(--color-ink);font-weight:700}.ds-tab-current:hover{text-decoration:none}.ds-tab:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}"
+    },
+    {
+      "name": "감점 장부",
+      "kind": "custom",
+      "refersTo": "ledger-row-open",
+      "description": "시그니처. 100.0에서 시작해 감점이 한 줄씩 찍히고 잔액이 현재 점수에 닿는 고정 격자 표.",
+      "html": "<table class=\"ds-ledger\"><thead><tr><th class=\"ds-n\" style=\"width:48px\">순번</th><th>적요</th><th style=\"width:140px\">audit ID</th><th class=\"ds-num\" style=\"width:96px\">감점</th><th class=\"ds-num\" style=\"width:96px\">잔액</th></tr></thead><tbody><tr class=\"ds-start\"><td></td><td>만점에서 시작</td><td></td><td></td><td class=\"ds-num ds-bal\">100.0</td></tr><tr><td class=\"ds-n\">1</td><td><button class=\"ds-row-btn\" type=\"button\" aria-expanded=\"false\">› 하위 요소에 특정 <code class=\"ds-code\">[role]</code>을(를) 포함해야 하는 ARIA</button></td><td class=\"ds-clause\">aria-required-children</td><td class=\"ds-num ds-debit\">−4.5</td><td class=\"ds-num ds-bal\">95.5</td></tr><tr class=\"ds-open\"><td class=\"ds-n\">2</td><td><button class=\"ds-row-btn\" type=\"button\" aria-expanded=\"true\">⌄ 링크에 인식 가능한 이름이 포함되어 있지 않습니다</button></td><td class=\"ds-clause\">link-name</td><td class=\"ds-num ds-debit\">−3.2</td><td class=\"ds-num ds-bal\">92.3</td></tr><tr class=\"ds-total\"><td></td><td>현재 접근성 점수</td><td></td><td class=\"ds-num ds-debit\">−7.7</td><td class=\"ds-num ds-total-bal\">92.3</td></tr></tbody></table>",
+      "css": ".ds-ledger{width:100%;table-layout:fixed;border-collapse:collapse;font:400 14px/1.43 \"Pretendard Variable\",Pretendard,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--color-ink);background:var(--color-paper)}.ds-ledger th{padding:10px 12px;border-bottom:1px solid var(--color-ink);text-align:left;font-size:12px;font-weight:500;color:var(--color-ink-muted)}.ds-ledger td{padding:11px 12px;border-bottom:1px solid var(--color-rule-soft);vertical-align:baseline}.ds-num{text-align:right!important;white-space:nowrap}.ds-n{color:var(--color-ink-soft)}.ds-bal{font-weight:700}.ds-debit{font-weight:700;color:var(--color-debit)}.ds-clause{font-size:13px;color:var(--color-clause)}.ds-start{color:var(--color-ink-muted)}.ds-open{background:var(--color-paper-open)}.ds-total td{padding:12px;border-top:2px solid var(--color-ink);border-bottom:2px solid var(--color-ink);font-weight:800}.ds-total-bal{text-align:right;font-size:28px;line-height:1;letter-spacing:-0.02em}.ds-row-btn{all:unset;cursor:pointer;font-weight:500}.ds-row-btn:hover{text-decoration:underline}.ds-row-btn:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}.ds-code{font:0.88em ui-monospace,SFMono-Regular,Consolas,monospace;background:color-mix(in srgb,var(--color-ink) 7%,transparent);border-radius:2px;padding:0 4px;white-space:nowrap}"
+    },
+    {
+      "name": "점수 칸 계좌",
+      "kind": "card",
+      "refersTo": "display",
+      "description": "카테고리 이름과 등급 글자, 56px 점수와 /100, 감점·통과 건수. 등급 색은 항상 등급 글자와 함께.",
+      "html": "<div class=\"ds-account\"><p class=\"ds-acc-head\"><span>접근성</span><span class=\"ds-grade-average\">보통</span></p><p class=\"ds-acc-score\">85<span class=\"ds-acc-of\" aria-hidden=\"true\">/100</span></p><p class=\"ds-acc-detail\">감점 5건 · 통과 25개</p></div>",
+      "css": ".ds-account{width:236px;padding:24px 32px;background:var(--color-paper);color:var(--color-ink);font-family:\"Pretendard Variable\",Pretendard,system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-account p{margin:0}.ds-acc-head{display:flex;justify-content:space-between;font-size:13px;color:var(--color-ink-muted)}.ds-grade-average{font-weight:700;color:var(--color-grade-average)}.ds-acc-score{font-size:56px;line-height:1.1;font-weight:800;letter-spacing:-0.03em}.ds-acc-of{margin-left:4px;font-size:20px;font-weight:500;letter-spacing:0;color:var(--color-ink-muted)}.ds-acc-detail{font-size:13px;color:var(--color-ink-soft)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "통장 정리",
+    "overview": "LightTrace의 리포트는 은행 통장을 정리기에 넣었을 때 찍혀 나오는 한 장처럼 읽힌다. 100.0에서 시작해 audit마다 감점이 한 줄씩 찍히고, 잔액 열이 현재 점수에 닿는다. 짙은 청록 상단 바 아래 옅은 민트 지면이 깔리고, 그 위의 정보는 표준 웹 컴포넌트(탭, 표, 버튼, 입력)로만 그린다. 통장 무늬, 종이 질감, 장식 그림은 없다. 세계관은 색과 괘선과 숫자 정렬에서만 드러난다.\n\n밀도는 업무 도구 수준이다. 점수는 왼쪽 점수 칸 한 곳에서만 크게 보이고, 화면 대부분은 \"어디서 몇 점이 빠졌고 무엇부터 고치나\"를 찾는 장부 표에 쓴다. 숫자는 모두 tabular-nums로 열을 맞추고, 한국어는 어절 단위로 줄을 바꾼다(`word-break: keep-all`). 밝은 화면만 있다. 색은 모두 `@theme` 토큰이라 다크 모드는 나중에 토큰을 더해 붙인다.\n\n거부하는 것: 원형 게이지와 신호등 색 점으로 된 Lighthouse 복제 배치.",
+    "keyCharacteristics": [
+      "점수는 잔액이다. 장부의 모든 행에서 잔액 = 앞 행 잔액 − 감점이 정확히 맞는다",
+      "의미를 가진 잉크는 남색(본문)·적색(감점)·청색(조항·링크) 세 가지",
+      "괘선은 1px 한 종류(진하기 두 단계), 합계 행 위아래만 2px",
+      "그림자 없는 평면. 깊이는 지면 색 세 단계로 낸다",
+      "움직임은 측정 중이던 화면에서 측정이 끝나 장부가 찍히는 순간 한 번, 배경에만"
+    ],
+    "rules": [
+      {
+        "name": "The 잉크 세 가지 Rule",
+        "body": "남색은 읽을 것, 적색은 빠진 점수, 청색은 조항과 링크. 이 세 의미 말고 새 강조색을 만들지 않는다.",
+        "section": "colors"
+      },
+      {
+        "name": "The 등급 글자 Rule",
+        "body": "등급 색은 언제나 등급 글자(좋음·보통·나쁨)와 함께 나온다. 색 점, 색 막대, 색만 칠한 숫자로 등급을 나타내지 않는다.",
+        "section": "colors"
+      },
+      {
+        "name": "The 토큰만 Rule",
+        "body": "화면 코드의 색은 `@theme` 토큰만 쓴다. 투명도 변형(`ink/[0.07]` 등)은 토큰에서 만든다.",
+        "section": "colors"
+      },
+      {
+        "name": "The 한 곳만 크게 Rule",
+        "body": "큰 숫자는 점수 칸의 점수와 장부 합계 행 잔액 두 곳뿐이다. 다른 지표를 카드 숫자로 키우지 않는다.",
+        "section": "typography"
+      },
+      {
+        "name": "The 열 맞춤 Rule",
+        "body": "숫자 열은 오른쪽 정렬, 줄바꿈 없음, tabular-nums. 감점은 `−4.5`처럼 진짜 빼기 기호(U+2212)와 소수 첫째 자리로 적는다.",
+        "section": "typography"
+      },
+      {
+        "name": "The 조각은 한 덩어리 Rule",
+        "body": "24자 이하의 코드 조각은 뒤에 붙은 조사와 함께 줄바꿈 없이 둔다(`[role]을(를)`). 행 아래 보조 줄의 식별자도 끊지 않는다. 긴 코드만 줄바꿈을 허용한다.",
+        "section": "typography"
+      },
+      {
+        "name": "The 격자는 그대로 Rule",
+        "body": "측정 중·실패·완료 세 상태에서 장부의 탭과 열은 같다. 측정이 끝나면 칸이 채워질 뿐 격자는 움직이지 않는다.",
+        "section": "layout"
+      },
+      {
+        "name": "The 지면 세 단계 Rule",
+        "body": "카드나 그림자로 층을 만들지 않는다. 덮는 것이 아니면 그림자가 없다.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 색은 `@theme` 토큰으로만 쓰고, 감점은 `debit`, 조항과 링크는 `clause`, 나머지 글자는 `ink` 세 농도로 쓴다.",
+      "Do 등급 색 옆에 항상 등급 글자(좋음·보통·나쁨)를 둔다. 구간은 0–49 / 50–89 / 90–100.",
+      "Do 숫자 열은 오른쪽 정렬·줄바꿈 없음·tabular-nums로 두고, 감점은 `−` 기호와 소수 첫째 자리로 적는다.",
+      "Do 표는 `table-layout: fixed`로 열 머리에 너비를 주고, 좁은 화면에서는 열을 한 칸씩 너비 0으로 접고 값은 적요 아래 줄로 옮겨 보여 준다.",
+      "Do 측정 중·실패·완료에서 같은 탭과 열을 그려 상태가 바뀌어도 격자를 그대로 둔다.",
+      "Do 펼친 행은 제목 행과 상세 행을 함께 `paper-open`으로 칠한다.",
+      "Do 앱이 만드는 단위는 Lighthouse 한국어 표기(`밀리초`, 붙여 쓴 `KiB`)를 따른다.",
+      "Do 새 움직임이 필요하면 배경만 움직이고 `prefers-reduced-motion`을 지킨다."
+    ],
+    "donts": [
+      "Don't 원형 게이지, 신호등 색 점, 색만 칠한 등급 표시로 Lighthouse 리포트를 흉내 내지 않는다.",
+      "Don't 통장 무늬, 종이 질감, 장식 그림을 넣지 않는다. 세계관은 색과 괘선과 숫자 정렬로만 낸다.",
+      "Don't 카드와 그림자로 층을 만들지 않는다. 떠서 덮는 요소만 그림자를 쓴다.",
+      "Don't 잉크 세 가지 밖의 강조색이나 새 괘선 종류를 만들지 않는다.",
+      "Don't 좁은 화면에서 열을 `display: none`으로 빼지 않는다. 펼친 행의 `colSpan`이 열 수보다 커져 열이 밀린다.",
+      "Don't 아직 없는 기능(추이, 지난 측정 대비 증감)을 내비나 빈 자리로 미리 띄우지 않는다."
+    ]
+  }
+}

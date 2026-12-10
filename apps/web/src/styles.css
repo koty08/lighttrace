@@ -1,0 +1,93 @@
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "tailwindcss";
+
+/* 통장 정리: 짙은 청록 상단 바, 옅은 민트 지면, 의미를 갖는 잉크 세 가지(남색 본문, 적색 감점, 청색 조항) */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --color-bar: #1f4d43;
+  --color-bar-deep: #173d35;
+  --color-bar-line: #4f8274;
+  --color-bar-ink: #eef4ef;
+  --color-bar-muted: #c3d8cc;
+
+  --color-paper: #eef4ef;
+  --color-paper-open: #e2ece5;
+  --color-paper-raised: #f7faf7;
+  --color-ink: #1d2a44;
+  --color-ink-muted: #4b5a73;
+  --color-ink-soft: #5d6a80;
+  --color-rule: #b9cdbf;
+  --color-rule-soft: #cbdacf;
+
+  --color-debit: #b3261e;
+  --color-debit-wash: #f6e3df;
+  --color-clause: #2f5fa7;
+  --color-selection: #c3dcf0;
+  --color-grade-good: #1d6b3c;
+  --color-grade-average: #8a4b00;
+  --color-grade-poor: #b3261e;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--color-rule) transparent;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  ::selection {
+    background: var(--color-selection);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  input {
+    caret-color: currentColor;
+  }
+
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+    font-variant-numeric: normal;
+  }
+}
+
+/*
+ * 측정이 끝나 장부가 찍히는 순간: 통장 정리기가 한 줄씩 인자하듯 행마다 옅은 잉크 자국이 위에서부터 찍히고 빠진다.
+ * 글자는 처음부터 보이고 배경만 움직인다. 끝나면(backwards) 펼친 행의 배경 등 원래 스타일로 돌아간다.
+ * 장부가 처음 찍힐 때의 행에만 붙이고(Ledger.tsx), 펼친 상세 행에는 붙이지 않아 펼칠 때는 움직이지 않는다
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-stamp {
+    animation: ledger-stamp 900ms var(--ease-out-expo) backwards;
+    animation-delay: calc(var(--row, 0) * 60ms);
+  }
+}
+
+@keyframes ledger-stamp {
+  from {
+    /* 가장 짙을 때도 옅은 글자(ink-soft, 12px)가 4.5:1 대비를 지키는 농도. 0.06을 넘으면 깨진다 */
+    background-color: color-mix(in srgb, var(--color-clause) 5%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}

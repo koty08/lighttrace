@@ -1,0 +1,367 @@
+package com.lighttrace.api.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.awaitility.Awaitility.await;
+
+import com.lighttrace.api.MessageSchemas;
+import com.lighttrace.api.TestcontainersConfiguration;
+import com.lighttrace.api.common.config.AmqpConfig;
+import com.rabbitmq.client.Channel;
+import com.rabbitmq.client.Connection;
+import com.rabbitmq.client.GetResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * api 쪽 측정 흐름을 실제 PostgreSQL·RabbitMQ로 확인한다. worker 대신 테스트가 audit.request를 꺼내고 audit.result를
+ * 발행한다. 실제 worker까지 띄우는 흐름은 {@code AuditFlowE2ETests}.
+ */
+@Tag("integration")
+// 측정 대상 example.com의 DNS 조회에 테스트가 묶이지 않게 URL 검사를 건너뛴다. 검사 자체는 PublicUrlPolicyTests
+@SpringBootTest(properties = "lighttrace.url-policy.allowed-hosts=example.com")
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AuditApiIntegrationTests {
+
+	private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+	/** worker가 잘라 보내는 LHR과 같은 모양의 예시 */
+	private static final String LHR = """
+			{
+			  "lighthouseVersion": "13.7.0",
+			  "categories": { "accessibility": { "id": "accessibility", "title": "접근성", "score": 0.41,
+			    "auditRefs": [{ "id": "image-alt", "weight": 10 }, { "id": "html-has-lang", "weight": 7 }] } },
+			  "audits": {
+			    "image-alt": { "id": "image-alt", "title": "Image elements do not have [alt] attributes",
+			      "score": 0, "scoreDisplayMode": "binary",
+			      "details": { "type": "table", "headings": [{ "key": "node", "valueType": "node" }],
+			        "items": [{ "node": { "type": "node", "selector": "body > img", "snippet": "<img>" } }] } },
+			    "html-has-lang": { "id": "html-has-lang", "title": "<html> has [lang]", "score": 1,
+			      "scoreDisplayMode": "binary" }
+			  }
+			}
+			""";
+
+	@Autowired
+	private MockMvcTester mvc;
+
+	@Autowired
+	private RabbitTemplate rabbitTemplate;
+
+	@Autowired
+	private AmqpAdmin amqpAdmin;
+
+	@Autowired
+	private CachingConnectionFactory connectionFactory;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@BeforeEach
+	void purgeRequests() {
+		amqpAdmin.purgeQueue(AmqpConfig.REQUEST_QUEUE, false);
+	}
+
+	@Test
+	void requestIsPublishedAndSuccessResultIsStored() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		String id = json(created.getResponse().getContentAsByteArray()).path("id").asString();
+		assertThat(created).hasHeader("Location", "http://localhost/api/v1/audits/" + id);
+
+		// audit.request가 스키마를 따르고, jobId가 응답의 id와 같다
+		String request = receiveRequest();
+		MessageSchemas.assertValid("audit.request", request);
+		JsonNode requestJson = json(request);
+		assertThat(requestJson.path("jobId").asString()).isEqualTo(id);
+		assertThat(requestJson.path("url").asString()).isEqualTo("https://example.com");
+		assertThat(requestJson.path("categories").toString()).isEqualTo("[\"performance\",\"accessibility\"]");
+		assertThat(Instant.parse(requestJson.path("requestedAt").asString())).isNotNull();
+
+		publishResult(successResult(id, 0.78, LHR));
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
+		assertThat(audit.path("scores").path("accessibility").asDouble()).isEqualTo(0.78);
+		assertThat(audit.path("measuredAt").asString()).isEqualTo("2026-12-08T09:01:12Z");
+		assertThat(audit.path("lighthouseVersion").asString()).isEqualTo("13.7.0");
+		JsonNode accessibility = audit.path("categories").path(0);
+		assertThat(accessibility.path("id").asString()).isEqualTo("accessibility");
+		assertThat(accessibility.path("passedCount").asInt()).isEqualTo(1);
+		assertThat(accessibility.path("deductions")).hasSize(1);
+		assertThat(accessibility.path("deductions").path(0).path("id").asString()).isEqualTo("image-alt");
+		assertThat(accessibility.path("deductions").path(0).path("deduction").asDouble())
+			.isCloseTo(100.0 * 10 / 17, within(1e-9));
+		assertThat(accessibility.path("deductions").path(0).path("nodeCount").asInt()).isEqualTo(1);
+		// LHR이 문자열이 아니라 jsonb 객체로 저장된다
+		assertThat(jdbc.queryForObject(
+				"select lhr -> 'audits' -> 'image-alt' -> 'details' -> 'items' -> 0 -> 'node' ->> 'selector'"
+						+ " from audit_lhr where audit_id = ?",
+				String.class, id))
+			.isEqualTo("body > img");
+	}
+
+	@Test
+	void duplicateResultKeepsFirstResult() {
+		String id = createAudit();
+		publishResult(successResult(id, 0.78, LHR));
+		awaitCompleted(id);
+
+		publishResult(successResult(id, 0.5, "{\"lighthouseVersion\": \"duplicate\"}"));
+		publishResult(failedResult(id));
+		// 리스너는 메시지를 순서대로 하나씩 처리하므로, 뒤에 보낸 측정이 끝나면 앞의 중복도 처리된 것이다
+		String marker = createAudit();
+		publishResult(successResult(marker, 1.0, null));
+		awaitCompleted(marker);
+
+		JsonNode audit = getAudit(id);
+		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
+		assertThat(audit.path("scores").path("accessibility").asDouble()).isEqualTo(0.78);
+		assertThat(jdbc.queryForObject("select lhr ->> 'lighthouseVersion' from audit_lhr where audit_id = ?",
+				String.class, id))
+			.isEqualTo("13.7.0");
+	}
+
+	@Test
+	void failedResultMarksAuditFailed() {
+		String id = createAudit();
+
+		publishResult(failedResult(id));
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("scores").isNull()).isTrue();
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("BLOCKED_URL");
+		assertThat(audit.path("error").path("message").asString()).isEqualTo("사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다");
+	}
+
+	@Test
+	void failedResultAfterWorkerRetriesKeepsErrorCode() {
+		String id = createAudit();
+		String json = """
+				{"version": 1, "jobId": "%s", "status": "FAILED",
+				 "error": {"code": "TIMEOUT", "message": "측정이 120000ms 안에 끝나지 않았습니다"},
+				 "measuredAt": "2026-12-08T09:07:00Z"}
+				""".formatted(id);
+		MessageSchemas.assertValid("audit.result", json);
+
+		publishResult(json);
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("TIMEOUT");
+	}
+
+	@Test
+	void rejectedRequestIsDeadLetteredAndMarksAuditFailed() throws Exception {
+		String id = createAuditWithoutReceiving();
+
+		// worker가 처리할 수 없는 작업을 nack(requeue=false)한 경우
+		withChannel(channel -> {
+			GetResponse delivery = awaitRequest(channel);
+			channel.basicNack(delivery.getEnvelope().getDeliveryTag(), false, false);
+		});
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("MEASUREMENT_ABORTED");
+	}
+
+	@Test
+	void requestReturnedRepeatedlyIsDeadLetteredAfterDeliveryLimit() throws Exception {
+		String id = createAuditWithoutReceiving();
+
+		// worker가 ack하지 못하고 죽으면(채널이 닫히면) 작업이 큐로 돌아온다. delivery-limit 2면 세 번까지 전달된다
+		for (int delivery = 1; delivery <= AmqpConfig.DELIVERY_LIMIT + 1; delivery++) {
+			assertThat(getAudit(id).path("status").asString()).as("before delivery %d", delivery)
+				.isEqualTo("PENDING");
+			withChannel(channel -> awaitRequest(channel));
+		}
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("MEASUREMENT_ABORTED");
+		assertThat(amqpAdmin.getQueueInfo(AmqpConfig.REQUEST_QUEUE).getMessageCount()).isZero();
+	}
+
+	@Test
+	void invalidResultIsDeadLetteredAndMarksAuditFailed() {
+		String id = createAudit();
+
+		publishResult("{\"version\": 2, \"jobId\": \"" + id + "\"}");
+
+		JsonNode audit = awaitCompleted(id);
+		assertThat(audit.path("status").asString()).isEqualTo("FAILED");
+		assertThat(audit.path("error").path("code").asString()).isEqualTo("RESULT_REJECTED");
+	}
+
+	@Test
+	void listenerKeepsWorkingAfterUnknownOrInvalidResults() {
+		// 없는 jobId, 지원하지 않는 버전, JSON이 아닌 본문
+		publishResult(successResult("01JF3K8Z5Q9X7V2M4N6P8R0T1W", 0.9, null));
+		publishResult("{\"version\": 2, \"jobId\": \"01JF3K8Z5Q9X7V2M4N6P8R0T1W\"}");
+		publishResult("not json");
+
+		String id = createAudit();
+		publishResult(successResult(id, 0.9, null));
+
+		assertThat(awaitCompleted(id).path("status").asString()).isEqualTo("COMPLETED");
+	}
+
+	@Test
+	void lighthouseAuditDetailIsReadFromStoredLhr() {
+		String id = createAudit();
+		publishResult(successResult(id, 0.41, LHR));
+		awaitCompleted(id);
+
+		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "image-alt").exchange();
+
+		assertThat(result).hasStatusOk();
+		JsonNode detail = json(result.getResponse().getContentAsByteArray());
+		assertThat(detail.path("title").asString()).isEqualTo("Image elements do not have [alt] attributes");
+		assertThat(detail.path("nodes").path(0).path("selector").asString()).isEqualTo("body > img");
+		assertThat(detail.path("nodes").path(0).path("snippet").asString()).isEqualTo("<img>");
+		// 측정 결과에 없는 audit, 결과가 아직 없는 측정, 없는 측정은 404
+		assertThat(mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "no-such-audit"))
+			.hasStatus(HttpStatus.NOT_FOUND)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		String pending = createAudit();
+		assertThat(mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", pending, "image-alt"))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.get()
+			.uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", "01JF3K8Z5Q9X7V2M4N6P8R0T1W", "image-alt"))
+			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void getUnknownAuditReturnsNotFound() {
+		assertThat(mvc.get().uri("/api/v1/audits/{id}", "01JF3K8Z5Q9X7V2M4N6P8R0T1W"))
+			.hasStatus(HttpStatus.NOT_FOUND)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+	}
+
+	private String createAudit() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		String id = json(created.getResponse().getContentAsByteArray()).path("id").asString();
+		receiveRequest();
+		return id;
+	}
+
+	private String createAuditWithoutReceiving() {
+		var created = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}")
+			.exchange();
+		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
+		return json(created.getResponse().getContentAsByteArray()).path("id").asString();
+	}
+
+	/** 수동 ack 채널에서 audit.request 하나를 받는다. ack하지 않은 채 채널이 닫히면 큐로 돌아간다 */
+	private static GetResponse awaitRequest(Channel channel) {
+		GetResponse delivery = await().atMost(TIMEOUT).until(() -> channel.basicGet(AmqpConfig.REQUEST_QUEUE, false),
+				response -> response != null);
+		MessageSchemas.assertValid("audit.request", new String(delivery.getBody(), StandardCharsets.UTF_8));
+		return delivery;
+	}
+
+	/**
+	 * worker처럼 별도 연결을 열어 쓰고, 끝나면 닫는다. Spring의 캐시 연결은 close()해도 실제로 닫히지 않아 ack하지 않은
+	 * 메시지가 돌아가지 않으므로, RabbitMQ 클라이언트 연결을 직접 쓴다.
+	 */
+	private void withChannel(ChannelCallback callback) throws Exception {
+		try (Connection connection = connectionFactory.getRabbitConnectionFactory().newConnection();
+				Channel channel = connection.createChannel()) {
+			callback.run(channel);
+		}
+	}
+
+	@FunctionalInterface
+	private interface ChannelCallback {
+
+		void run(Channel channel) throws Exception;
+
+	}
+
+	private String receiveRequest() {
+		Message message = rabbitTemplate.receive(AmqpConfig.REQUEST_QUEUE, TIMEOUT.toMillis());
+		assertThat(message).as("audit.request message").isNotNull();
+		return new String(message.getBody(), StandardCharsets.UTF_8);
+	}
+
+	/** worker처럼 타입 헤더 없이 JSON 본문만 보낸다 */
+	private void publishResult(String json) {
+		Message message = MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8))
+			.setContentType(MediaType.APPLICATION_JSON_VALUE)
+			.build();
+		rabbitTemplate.send(AmqpConfig.EXCHANGE, AmqpConfig.RESULT_QUEUE, message);
+	}
+
+	private static String successResult(String jobId, double accessibility, String lhr) {
+		String json = """
+				{"version": 1, "jobId": "%s", "status": "SUCCESS", "scores": {"accessibility": %s},%s
+				 "measuredAt": "2026-12-08T09:01:12Z"}
+				""".formatted(jobId, accessibility, lhr == null ? "" : " \"lhr\": " + lhr + ",");
+		MessageSchemas.assertValid("audit.result", json);
+		return json;
+	}
+
+	private static String failedResult(String jobId) {
+		String json = MessageSchemas.read("examples/audit.result/valid/failed.json")
+			.replace("01JF3K8Z5Q9X7V2M4N6P8R0T1W", jobId);
+		MessageSchemas.assertValid("audit.result", json);
+		return json;
+	}
+
+	private JsonNode awaitCompleted(String id) {
+		return await().atMost(TIMEOUT)
+			.until(() -> getAudit(id), audit -> !audit.path("status").asString().equals("PENDING"));
+	}
+
+	private JsonNode getAudit(String id) {
+		var result = mvc.get().uri("/api/v1/audits/{id}", id).exchange();
+		assertThat(result).hasStatusOk();
+		return json(result.getResponse().getContentAsByteArray());
+	}
+
+	private JsonNode json(byte[] body) {
+		return jsonMapper.readTree(body);
+	}
+
+	private JsonNode json(String body) {
+		return jsonMapper.readTree(body);
+	}
+
+}

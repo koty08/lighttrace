@@ -33,6 +33,9 @@ bin/
 .springBeans
 .sts4-cache
 
+# Playwright MCP 로그·스냅샷
+.playwright-mcp/
+
 # IDE / OS
 .idea/
 *.iml
