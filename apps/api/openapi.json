@@ -570,6 +570,57 @@
           "type"
         ]
       },
+      "ContributorResponse": {
+        "type": "object",
+        "description": "지표에 영향을 준 audit 하나",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "render-blocking-insight"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "audit 점수 (0~1). Lighthouse는 informative audit의 점수를 1로 둔다. 점수를 내지 못했으면 null"
+          },
+          "scoreDisplayMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "metricSavings"
+          },
+          "savings": {
+            "type": "number",
+            "format": "double",
+            "description": "이 지표를 줄일 수 있는 양. LCP·FCP·TBT는 밀리초, CLS는 이동 점수. 0이면 관련은 있지만 양을 추정하지 않은 것",
+            "example": 1850
+          },
+          "displayValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "displayValue",
+          "id",
+          "savings",
+          "score",
+          "scoreDisplayMode",
+          "title"
+        ]
+      },
       "HeadingResponse": {
         "type": "object",
         "properties": {
@@ -644,7 +695,7 @@
           },
           "nodes": {
             "type": "array",
-            "description": "위반 요소. details 표 한 행에서 처음 나오는 요소 하나씩",
+            "description": "details에서 찾은 요소. 표 한 행에서 처음 나오는 요소 하나씩과, 표 밖에 놓인 요소(LCP 요소 등). 접근성 audit이면 위반 요소, 성능 audit이면 관련 요소다",
             "items": {
               "$ref": "#/components/schemas/NodeResponse"
             }
@@ -655,9 +706,21 @@
             "items": {
               "$ref": "#/components/schemas/TableResponse"
             }
+          },
+          "contributors": {
+            "description": "성능 지표 audit이면 그 지표에 영향을 준 audit. 지표가 아니면 null",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetricContributorsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
+          "contributors",
           "description",
           "displayValue",
           "id",
@@ -668,9 +731,36 @@
           "title"
         ]
       },
+      "MetricContributorsResponse": {
+        "type": "object",
+        "description": "성능 지표에 영향을 준 audit (Lighthouse 리포트의 지표 필터와 같은 기준)",
+        "properties": {
+          "acronym": {
+            "type": "string",
+            "description": "지표 약칭. audit의 metricSavings 키",
+            "example": "LCP"
+          },
+          "recorded": {
+            "type": "boolean",
+            "description": "측정 결과에 지표별 원인 정보(metricSavings)가 저장돼 있는지. 저장하기 전의 측정이면 false이고 audits는 비어 있다"
+          },
+          "audits": {
+            "type": "array",
+            "description": "이 지표를 줄일 수 있는 양이 큰 순, 같으면 점수가 낮은 순",
+            "items": {
+              "$ref": "#/components/schemas/ContributorResponse"
+            }
+          }
+        },
+        "required": [
+          "acronym",
+          "audits",
+          "recorded"
+        ]
+      },
       "NodeResponse": {
         "type": "object",
-        "description": "위반 요소",
+        "description": "details의 요소 하나 (접근성 audit의 위반 요소, 성능 audit의 LCP 요소 등)",
         "properties": {
           "selector": {
             "type": [

@@ -5,7 +5,9 @@ import com.lighttrace.api.audit.service.AuditDetail.Deduction;
 import com.lighttrace.api.audit.service.AuditDetail.Metric;
 import com.lighttrace.api.audit.service.AuditDetail.Suggestion;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Cell;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Contributor;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Table;
 import java.util.ArrayList;
@@ -13,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.MissingNode;
 
 /**
  * 저장된 LHR(worker가 잘라 보낸 것, docs/architecture.md 4.7)을 리포트 화면에 맞게 읽는다. 감점 계산은 4.10.
@@ -24,6 +27,9 @@ final class LhrReport {
 
 	/** Lighthouse가 점수를 내지 못한 audit. 가중치가 있으면 카테고리 점수도 null이 된다 */
 	private static final String ERROR_MODE = "error";
+
+	/** 통과/실패 없이 정보만 주는 audit. 성능 진단(LCP 분석 등)은 Lighthouse 리포트에서 통과하지 않은 것으로 보여 준다 */
+	private static final String INFORMATIVE_MODE = "informative";
 
 	private static final String METRICS_GROUP = "metrics";
 
@@ -118,6 +124,14 @@ final class LhrReport {
 	}
 
 	static LighthouseAuditDetail lighthouseAudit(JsonNode audit) {
+		return lighthouseAudit(audit, MissingNode.getInstance());
+	}
+
+	/**
+	 * @param metricContext 그 audit이 성능 지표일 때 저장소가 함께 꺼낸 성능 auditRefs와 audit 요약
+	 * ({@code AuditLhrRepository.findLighthouseAudit}). 지표가 아니면 없다
+	 */
+	static LighthouseAuditDetail lighthouseAudit(JsonNode audit, JsonNode metricContext) {
 		JsonNode details = audit.path("details");
 		List<Table> tables = new ArrayList<>();
 		for (JsonNode table : detailTables(details)) {
@@ -138,32 +152,106 @@ final class LhrReport {
 		}
 		return new LighthouseAuditDetail(audit.path("id").asString(""), text(audit.path("title")),
 				text(audit.path("description")), number(audit.path("score")),
-				text(audit.path("scoreDisplayMode")), text(audit.path("displayValue")), nodes(details), tables);
+				text(audit.path("scoreDisplayMode")), text(audit.path("displayValue")), nodes(details), tables,
+				contributors(audit.path("id").asString(""), metricContext));
 	}
 
 	/**
-	 * 표 한 행에서 처음 나오는 요소 값(type: node)을 하나씩 모은다. "처음"은 headings(배열) 열 순서다. jsonb는 행 객체의 키
-	 * 순서를 지키지 않으므로, 열 순서로 찾지 못했을 때만 행의 값을 훑는다.
+	 * 성능 지표에 영향을 준 audit을 Lighthouse 리포트의 지표 필터와 같은 기준으로 고른다: metricSavings에 그 지표 키가 있고(값이 0이어도),
+	 * 통과하지 않았으며(informative 포함), 지표·hidden 그룹이 아닌 audit. 정렬은 이 화면이 "무엇이 이 지표를 늦췄나"를 보여 주므로
+	 * 리포트와 달리 줄일 수 있는 양을 먼저 본다.
+	 */
+	static MetricContributors contributors(String metricId, JsonNode metricContext) {
+		if (!metricContext.isObject()) {
+			return null;
+		}
+		String acronym = null;
+		for (JsonNode ref : metricContext.path("auditRefs")) {
+			if (metricId.equals(ref.path("id").asString("")) && METRICS_GROUP.equals(text(ref.path("group")))) {
+				acronym = text(ref.path("acronym"));
+			}
+		}
+		if (acronym == null) {
+			return null;
+		}
+		JsonNode audits = metricContext.path("audits");
+		boolean recorded = false;
+		for (JsonNode audit : audits) {
+			recorded |= audit.path("metricSavings").isObject();
+		}
+
+		List<Contributor> contributors = new ArrayList<>();
+		for (JsonNode ref : metricContext.path("auditRefs")) {
+			String group = text(ref.path("group"));
+			if (METRICS_GROUP.equals(group) || HIDDEN_GROUP.equals(group)) {
+				continue;
+			}
+			String id = ref.path("id").asString("");
+			JsonNode audit = audits.path(id);
+			JsonNode savings = audit.path("metricSavings").path(acronym);
+			Double score = number(audit.path("score"));
+			String mode = audit.path("scoreDisplayMode").asString("");
+			boolean notPassed = INFORMATIVE_MODE.equals(mode)
+					|| (score != null && score < 1 && SCORED_DISPLAY_MODES.contains(mode));
+			if (savings.isNumber() && notPassed) {
+				contributors.add(new Contributor(id, text(audit.path("title")), score, mode, savings.asDouble(),
+						text(audit.path("displayValue"))));
+			}
+		}
+		contributors.sort(Comparator.comparingDouble(Contributor::savings)
+			.reversed()
+			.thenComparingDouble(c -> c.score() == null ? 1 : c.score()) // 점수를 내지 못한 audit은 뒤로
+			.thenComparing(Contributor::id));
+		return new MetricContributors(acronym, recorded, contributors);
+	}
+
+	/**
+	 * details의 요소 값(type: node)을 순서대로 모은다.
+	 * <ul>
+	 * <li>표: 한 행에서 처음 나오는 요소 하나씩. "처음"은 headings(배열) 열 순서다. jsonb는 행 객체의 키 순서를 지키지 않으므로, 열
+	 * 순서로 찾지 못했을 때만 행의 값을 훑는다</li>
+	 * <li>list 안에 표와 나란히 놓인 요소: lcp-breakdown-insight의 LCP 요소처럼 표 밖에 있는 것</li>
+	 * </ul>
 	 */
 	static List<Node> nodes(JsonNode details) {
 		List<Node> nodes = new ArrayList<>();
-		for (JsonNode table : detailTables(details)) {
+		collectNodes(details, nodes);
+		return nodes;
+	}
+
+	private static void collectNodes(JsonNode details, List<Node> nodes) {
+		String type = details.path("type").asString("");
+		if (TABLE_TYPES.contains(type)) {
 			List<String> keys = new ArrayList<>();
-			for (JsonNode heading : table.path("headings")) {
+			for (JsonNode heading : details.path("headings")) {
 				String key = text(heading.path("key"));
 				if (key != null) {
 					keys.add(key);
 				}
 			}
-			for (JsonNode item : table.path("items")) {
+			for (JsonNode item : details.path("items")) {
 				JsonNode node = firstNode(item, keys);
 				if (node != null) {
-					nodes.add(new Node(text(node.path("selector")), text(node.path("snippet")),
-							text(node.path("explanation")), text(node.path("nodeLabel"))));
+					nodes.add(node(node));
 				}
 			}
 		}
-		return nodes;
+		else if ("list".equals(type)) {
+			for (JsonNode item : details.path("items")) {
+				collectNodes(item, nodes);
+			}
+		}
+		else if ("list-section".equals(type)) {
+			collectNodes(details.path("value"), nodes);
+		}
+		else if (isNode(details)) {
+			nodes.add(node(details));
+		}
+	}
+
+	private static Node node(JsonNode node) {
+		return new Node(text(node.path("selector")), text(node.path("snippet")), text(node.path("explanation")),
+				text(node.path("nodeLabel")));
 	}
 
 	private static JsonNode firstNode(JsonNode item, List<String> keys) {

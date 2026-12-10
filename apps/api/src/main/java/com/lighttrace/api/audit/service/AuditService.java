@@ -64,15 +64,15 @@ public class AuditService {
 		}).orElseGet(() -> new AuditDetail(audit, null, List.of()));
 	}
 
-	/** 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표) */
+	/** 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표, 성능 지표면 영향을 준 audit) */
 	@Transactional(readOnly = true)
 	public LighthouseAuditDetail getLighthouseAudit(String id, String lighthouseAuditId) {
 		if (!auditRepository.existsById(id)) {
 			throw new AuditNotFoundException(id);
 		}
-		String audit = auditLhrRepository.findLighthouseAudit(id, lighthouseAuditId)
-			.orElseThrow(() -> new LighthouseAuditNotFoundException(id, lighthouseAuditId));
-		return LhrReport.lighthouseAudit(jsonMapper.readTree(audit));
+		JsonNode found = jsonMapper.readTree(auditLhrRepository.findLighthouseAudit(id, lighthouseAuditId)
+			.orElseThrow(() -> new LighthouseAuditNotFoundException(id, lighthouseAuditId)));
+		return LhrReport.lighthouseAudit(found.path("audit"), found.path("metricContext"));
 	}
 
 	/**
