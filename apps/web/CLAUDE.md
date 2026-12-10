@@ -26,6 +26,7 @@
 - 린트: `pnpm lint` (루트 `eslint.config.js`. React Hooks, jsx-a11y strict, TanStack Query·Router 규칙)
 - API 타입 재생성: `pnpm gen:api` (`../api/openapi.json` → `src/shared/api/schema.d.ts`, api 서버 불필요). `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 실행한다. 생성된 `schema.d.ts`는 커밋한다
 - 생성 타입 검사: `pnpm check:api-types` (다시 생성해 커밋본과 다르면 실패, CI용)
+- 포맷: 루트에서 `pnpm format`. apps/web에서 `prettier`를 직접 돌리면 루트 `.prettierignore`가 적용되지 않아 생성 파일(`schema.d.ts`, `routeTree.gen.ts`)까지 바뀐다
 
 ## 폴더 구조
 
@@ -53,6 +54,12 @@ src/
 
 - 한 feature가 다른 feature 내부 파일을 직접 import하지 않는다. 필요하면 그 feature의 `index.ts`에서 내보낸 것만 쓴다
 - `shared`는 `features`를 import하지 않는다
+
+## 화면 디자인
+
+- 시각 규칙(색 토큰, 글꼴, 괘선, 장부 표, 동작)은 `DESIGN.md`(`.impeccable/design.json`)에 있다. 색은 `src/styles.css`의 `@theme` 토큰만 쓰고 값을 직접 쓰지 않는다
+- 화면별 방향과 결정은 `.impeccable/surfaces/`의 브리프에 있다 (결과 리포트: `src-routes-audits-auditid-tsx.md`)
+- 점수 등급은 Lighthouse와 같다(0–49 나쁨, 50–89 보통, 90–100 좋음, `features/audit/model/grade.ts`). 등급 색 옆에는 항상 등급 글자를 둔다
 
 ## 상태 관리 규칙
 
@@ -96,3 +103,4 @@ src/
 - 라우트 단위 테스트는 `src/test/render.tsx`의 `renderRoute(path)`로 실제 라우터·loader를 거쳐 그리고, api 응답은 `src/test/api.ts`의 `mockApi`로 전역 fetch를 바꿔 고정한다(테스트가 끝나면 `setup.ts`가 되돌린다). 라우트 옆 테스트 파일(`*.test.tsx`)은 라우터 플러그인이 라우트로 보지 않는다
 - E2E(`e2e/`)는 프로덕션 빌드(`vite build && vite preview`)를 띄우고, `mockApi(page, ...)`(`page.route`)로 api 응답을 고정한다. api·worker 없이 화면과 접근성만 확인한다. 실제 측정 흐름 전체는 api의 `e2eTest`가 맡는다
 - 테스트 데이터는 생성된 타입으로 만든다 (`src/test/fixtures.ts`, `e2e/fixtures.ts`). api 응답 형식이 바뀌면 타입 검사에서 걸린다
+- 리포트 테스트 데이터는 실제 측정 결과에서 가져온 `src/test/data/reports.ts`를 단위 테스트와 E2E가 함께 쓴다. 이 파일은 `schema.d.ts` 타입만 import한다(E2E의 `tsconfig.node.json`에서도 컴파일되게)

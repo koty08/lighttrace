@@ -180,7 +180,10 @@ exchange "audit.dlx" (direct, durable)
     - 고려한 선택지: api 서버에서 매번 문서를 받아 생성하는 방식은 서버(DB·RabbitMQ 포함)를 띄워야 하고 갱신을 잊기 쉽다. pre-commit 훅에서 생성하면 커밋마다 Spring을 띄워야 한다. springdoc Gradle 플러그인도 앱 전체를 띄운다
   - **TypeScript 해석**: Vite가 번들하므로 web만 `moduleResolution: Bundler`(확장자 없는 상대 import)를 쓴다. 나머지 패키지는 Node에서 바로 실행하므로 NodeNext를 유지한다
   - **테스트**: 단위·라우트 테스트는 Vitest + Testing Library(jsdom)로 실제 라우터와 loader를 거쳐 그리고 fetch만 바꾼다. E2E는 Playwright로 프로덕션 빌드를 띄우고 `page.route`로 api 응답을 고정한다. 화면·접근성 검사를 api·worker와 떼어 빠르게 돌리기 위해서고, 실제 측정 흐름 전체는 api의 `e2eTest`(4.8)가 맡는다. E2E는 브라우저 설치가 필요해 루트 `pnpm test`에 넣지 않았다
-  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사(WCAG 2.2 AA + best-practice)를 넣는다. ESLint에 jsx-a11y strict 규칙을 켠다
+  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사(WCAG 2.2 AA + best-practice)를 넣는다. ESLint에 jsx-a11y strict 규칙을 켠다. 한 글자 단축키(장부의 J/K)는 장부 안에 포커스가 있을 때만 동작한다(WCAG 2.1.4, axe로는 잡히지 않는다)
+  - **글꼴은 Pretendard를 직접 호스팅한다**: `pretendard` npm 패키지의 가변 글꼴 동적 서브셋 CSS를 번들에 넣는다(OFL 1.1). 한글 글꼴은 수 MB라 유니코드 범위별 조각(92개, 각 수십 KB)으로 나눈 서브셋을 써서 화면에 나온 글자의 조각만 받는다. CDN을 쓰지 않아 외부 요청과 가용성에 기대지 않는다
+  - **결과 리포트의 화면 상태는 search params**: 카테고리 탭(`category`)과 펼친 audit(`open`)을 URL에 두어, 링크를 공유하면 같은 탭과 같은 행이 펼쳐진 채로 열린다 (`features/audit/model/search.ts`)
+  - **측정 중·실패에도 완료 화면과 같은 장부 격자**: 탭과 열을 처음부터 그려 두어, 측정이 끝나면 칸만 채워지고 격자는 움직이지 않는다. 표는 `table-layout: fixed`라 행을 펼쳐도 열이 밀리지 않는다. 좁은 화면에서 줄이는 열도 `display: none`으로 빼지 않고 너비 0으로 접는다. 빼면 펼친 상세 행의 `colSpan`이 열 수보다 커져 열이 밀린다. 측정 중에는 리포트가 없으므로 탭은 api가 늘 요청하는 카테고리(`AuditService.CATEGORIES`)를 web 상수(`REQUESTED_CATEGORIES`)로 옮겨 그린다. 사용자가 카테고리를 고르게 되면 요청한 카테고리를 응답에 담고 이 상수를 없앤다. COMPLETED인데 리포트가 없으면(`audit.result` v1에서 SUCCESS의 `lhr`는 필수가 아니다) "리포트 내용 없음"과 다시 측정을 보여 준다
 - 세부 규칙은 `apps/web/CLAUDE.md`
 
 ### 4.7 LHR은 요청한 카테고리의 audit만 저장
@@ -234,7 +237,9 @@ exchange "audit.dlx" (direct, durable)
   - Lighthouse 카테고리 점수는 weight 가중 평균이므로, 감점 합계와 점수를 더하면 100이 된다. Lighthouse가 카테고리 점수를 소수 둘째 자리로 반올림하므로 그만큼(0.5점 이내)은 어긋난다
   - notApplicable·manual·informative audit은 Lighthouse가 weight를 0으로 바꿔 저장하므로 LHR의 weight 합계를 그대로 분모로 쓴다
   - weight가 있는데 오류로 점수를 내지 못한 audit(`scoreDisplayMode: error`)은 감점을 null로 두고 맨 뒤에 놓는다. 이때는 Lighthouse도 카테고리 점수를 null로 낸다
-  - api는 반올림하지 않은 감점을 돌려주고, 화면 표시용 반올림은 web이 한다. 감점을 소수 첫째 자리로 보여 줄 때 최대잔여법으로 나눠 감점 합계가 정확히 100 − 점수가 되게 한다. 장부의 모든 행에서 잔액이 앞 행 잔액 − 감점으로 맞아떨어지게 하기 위해서다
+  - api는 반올림하지 않은 감점을 돌려주고, 화면 표시용 반올림은 web이 한다. 감점을 소수 첫째 자리로 보여 줄 때 최대잔여법으로 나눠 감점 합계가 정확히 100 − 점수가 되게 한다. 장부의 모든 행에서 잔액이 앞 행 잔액 − 감점으로 맞아떨어지게 하기 위해서다 (`apps/web/src/features/audit/model/ledger.ts`)
+    - 반올림한 감점 합계와 100 − 점수의 차이(Lighthouse 점수 반올림 탓, 0.5점 이내)를 옮겼으면 장부 아래에 몇 점을 옮겼는지 적는다. 예: 성능 56점인 측정에서 감점 합계 43.7을 44.0에 맞추느라 LCP 감점이 가중치(25)보다 큰 25.1로 보일 수 있다
+    - 카테고리 점수가 null이면 맞출 합계가 없으므로 행마다 반올림만 하고 잔액은 비운다
 - **감점 없는 개선 제안**: weight가 0이고 통과하지 못한 audit(성능 insight·진단 등). hidden 그룹은 뺀다
 - **상세 분리**: 위반 요소는 audit당 100개를 넘기도 해서 목록 조회에 넣지 않고, 장부 행을 펼칠 때 audit 하나만 jsonb에서 꺼내 읽는다(`lhr -> 'audits' -> :id`)
   - `nodes`: details 표 한 행에서 처음 나오는 요소 값(`type: node`)의 selector·snippet·explanation·nodeLabel. 감점 내역의 `nodeCount`도 이 수다
@@ -292,6 +297,7 @@ exchange "audit.dlx" (direct, durable)
    - 끝난 것
      - 리포트 조회 확장: 카테고리별 감점 내역·개선 제안·성능 지표, Lighthouse 버전, audit별 위반 요소 상세 조회, Lighthouse 한국어 로케일 (4.10)
      - web 스캐폴딩: Vite + React + TanStack Router/Query + Tailwind, OpenAPI 타입 생성과 required·nullable 표시, Vitest·Playwright(axe) 테스트 구성 (4.6)
+     - 결과 리포트 화면: 카테고리별 점수와 감점 장부(최대잔여법 반올림), 펼친 행의 위반 요소·details 표, 측정 중·실패·감점 없음 상태, J/K 이동, 상단 바의 측정 요청과 실패 시 다시 측정 (4.6, 4.10)
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
 7. 배포
