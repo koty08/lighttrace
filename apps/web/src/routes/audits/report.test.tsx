@@ -7,24 +7,45 @@ import {
   AUDIT_ID,
   COMPLETED_AUDIT,
   failedAudit,
+  LCP_BREAKDOWN_DETAIL,
+  LCP_DETAIL,
   LINK_NAME_DETAIL,
   pendingAudit,
   RENDER_BLOCKING_DETAIL,
+  SPEED_INDEX_DETAIL,
 } from "../../test/fixtures";
+import type { LighthouseAudit } from "../../features/audit";
 import { renderRoute } from "../../test/render";
 
 const NEW_ID = "01JF3K9Q0000000000000000NEW";
+
+/** 원인 정보(metricSavings)를 저장하기 전에 잰 측정의 FCP 상세 */
+const FCP_WITHOUT_CAUSES: LighthouseAudit = {
+  ...LCP_DETAIL,
+  id: "first-contentful-paint",
+  title: "First Contentful Paint",
+  contributors: { acronym: "FCP", recorded: false, audits: [] },
+};
+
+const DETAILS = [
+  LINK_NAME_DETAIL,
+  RENDER_BLOCKING_DETAIL,
+  LCP_DETAIL,
+  SPEED_INDEX_DETAIL,
+  LCP_BREAKDOWN_DETAIL,
+  FCP_WITHOUT_CAUSES,
+];
 
 function mockReport() {
   return mockApi((method, path) => {
     if (method === "GET" && path === `/api/v1/audits/${AUDIT_ID}`) {
       return COMPLETED_AUDIT;
     }
-    if (path === `/api/v1/audits/${AUDIT_ID}/lighthouse-audits/link-name`) {
-      return LINK_NAME_DETAIL;
-    }
-    if (path === `/api/v1/audits/${AUDIT_ID}/lighthouse-audits/render-blocking-insight`) {
-      return RENDER_BLOCKING_DETAIL;
+    const detail = DETAILS.find(
+      (candidate) => path === `/api/v1/audits/${AUDIT_ID}/lighthouse-audits/${candidate.id}`,
+    );
+    if (detail) {
+      return detail;
     }
     if (method === "POST" && path === "/api/v1/audits") {
       return Response.json(pendingAudit({ id: NEW_ID }), { status: 202 });
@@ -157,6 +178,76 @@ describe("audit report", () => {
     );
     expect(await screen.findByRole("columnheader", { name: "전송 크기" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "177.3KiB" })).toBeInTheDocument();
+  });
+
+  it("lists what slowed a metric and opens each cause inside the row", async () => {
+    mockReport();
+    const user = userEvent.setup();
+    const { router } = renderRoute(
+      `/audits/${AUDIT_ID}?category=performance&open=largest-contentful-paint`,
+    );
+
+    const causes = await screen.findByRole("list", { name: "LCP에 영향을 준 항목 5개" });
+    const toggles = within(causes).getAllByRole("button");
+    // 줄일 수 있는 양이 큰 순서. 양을 추정하지 않은 항목은 그렇다고 적고, 다른 지표 기준일 수 있는
+    // displayValue(렌더링 차단 요청의 "예상 절감 시간: 1,860밀리초"는 FCP 기준)는 붙이지 않는다
+    expect(toggles.map((toggle) => toggle.textContent)).toEqual([
+      "이미지 전송 개선예상 절감 용량: 4,026KiB8,650밀리초 단축 가능",
+      "사용하지 않는 CSS 줄이기예상 절감 용량: 139KiB650밀리초 단축 가능",
+      "레거시 JavaScript예상 절감 용량: 151KiB150밀리초 단축 가능",
+      "렌더링 차단 요청단축량 추정 없음",
+      "LCP 분석단축량 추정 없음",
+    ]);
+
+    const breakdown = toggles[4]!;
+    await user.click(breakdown);
+    expect(breakdown).toHaveAttribute("aria-expanded", "true");
+    // 원인의 상세는 장부 행 안에서 한 단계 아래 제목으로 열리고, URL의 open은 지표 행 그대로다
+    expect(
+      await screen.findByRole("heading", { level: 4, name: "LCP 요소 1개" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("div.sch_logo_bg > a.sb_top_area > picture.sb_img_wrap > img.sb_img"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/실제로 불러올 때 관측한 단계별 시간입니다/)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "414밀리초" })).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({
+      category: "performance",
+      open: "largest-contentful-paint",
+    });
+
+    // 원인 목록 안에서 누른 J/K는 장부 단축키로 잡지 않아, 지표 행과 열어 둔 원인이 그대로 남는다
+    await user.keyboard("j");
+    expect(breakdown).toHaveAttribute("aria-expanded", "true");
+    expect(router.state.location.search).toEqual({
+      category: "performance",
+      open: "largest-contentful-paint",
+    });
+
+    await user.click(breakdown);
+    expect(breakdown).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("heading", { name: "LCP 요소 1개" })).not.toBeInTheDocument();
+  });
+
+  it("says so when Lighthouse links no audit to a metric", async () => {
+    mockReport();
+    renderRoute(`/audits/${AUDIT_ID}?category=performance&open=speed-index`);
+
+    expect(
+      await screen.findByText(/Lighthouse가 이 지표\(SI\)에 연결한 개선 항목이 없습니다/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers to measure again when a metric was measured before causes were kept", async () => {
+    mockReport();
+    const user = userEvent.setup();
+    const { router } = renderRoute(
+      `/audits/${AUDIT_ID}?category=performance&open=first-contentful-paint`,
+    );
+
+    expect(await screen.findByText(/이 측정에는 지표별 원인 정보가 없습니다/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "다시 측정" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/audits/${NEW_ID}`));
   });
 
   it("keeps the ledger frame while measuring", async () => {

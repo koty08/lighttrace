@@ -4,6 +4,7 @@ import {
   formatCell,
   formatDateTime,
   formatElapsed,
+  formatSavings,
   metricAbbreviation,
   runDescription,
 } from "./format";
@@ -69,6 +70,18 @@ describe("formatCell", () => {
       "https://a.example/x.css",
     );
     expect(formatCell({ type: null, text: null, number: null }, "timespanMs")).toBe("");
+  });
+});
+
+describe("formatSavings", () => {
+  it("writes milliseconds for timing metrics and a shift score for CLS", () => {
+    expect(formatSavings("LCP", 8650)).toBe("8,650밀리초 단축 가능");
+    expect(formatSavings("TBT", 349.6)).toBe("350밀리초 단축 가능");
+    expect(formatSavings("CLS", 0.0512)).toBe("0.051 감소 가능");
+  });
+
+  it("returns null when Lighthouse did not estimate an amount", () => {
+    expect(formatSavings("LCP", 0)).toBeNull();
   });
 });
 
