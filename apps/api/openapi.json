@@ -1,0 +1,739 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenAPI definition",
+    "version": "v0"
+  },
+  "tags": [
+    {
+      "name": "audits",
+      "description": "측정 요청과 결과 조회"
+    }
+  ],
+  "paths": {
+    "/api/v1/audits": {
+      "post": {
+        "tags": [
+          "audits"
+        ],
+        "summary": "측정 요청",
+        "description": "URL 하나의 성능·접근성 측정을 요청한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "측정 작업이 접수됨",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "URL이 올바르지 않음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audits/{id}": {
+      "get": {
+        "tags": [
+          "audits"
+        ],
+        "summary": "측정 조회",
+        "description": "측정 상태와, 완료됐다면 카테고리별 점수·감점 내역·감점 없는 개선 제안·성능 지표를 돌려준다. 위반 요소 상세는 lighthouse-audits로 따로 조회한다.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "측정",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없는 측정 ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}": {
+      "get": {
+        "tags": [
+          "audits"
+        ],
+        "summary": "Lighthouse audit 상세 조회",
+        "description": "측정 결과에 담긴 Lighthouse audit 하나의 설명, 위반 요소(selector·snippet·explanation), details 표를 돌려준다.",
+        "operationId": "getLighthouseAudit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lighthouseAuditId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lighthouse audit 상세",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LighthouseAuditResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없는 측정 ID이거나, 측정 결과에 없는 audit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateAuditRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "측정할 페이지 주소 (http/https, 공개 주소만)",
+            "example": "https://example.com",
+            "maxLength": 2048,
+            "minLength": 0,
+            "pattern": "^https?://\\S+$"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "properties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": { }
+          }
+        }
+      },
+      "AuditResponse": {
+        "type": "object",
+        "description": "측정 1건",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "측정 ID (ULID)",
+            "example": "01JF3K8Z5Q9X7V2M4N6P8R0T1W"
+          },
+          "url": {
+            "type": "string",
+            "description": "측정한 페이지 주소"
+          },
+          "status": {
+            "type": "string",
+            "description": "PENDING: 측정 중, COMPLETED: 완료, FAILED: 측정 불가",
+            "enum": [
+              "PENDING",
+              "COMPLETED",
+              "FAILED"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "measuredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "측정이 끝난 시각. PENDING이면 null"
+          },
+          "scores": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "카테고리별 점수 (0~1). COMPLETED가 아니면 null",
+            "example": {
+              "performance": 0.82,
+              "accessibility": 0.91
+            }
+          },
+          "lighthouseVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "측정에 쓴 Lighthouse 버전. 측정 결과가 없으면 null",
+            "example": "13.7.0"
+          },
+          "categories": {
+            "type": "array",
+            "description": "카테고리별 리포트 (감점 내역, 감점 없는 개선 제안, 성능 지표). 접근성, 성능, 그 밖의 카테고리(id 순) 순서지만 특정 카테고리는 id로 찾는다. 측정 결과가 없으면 빈 목록",
+            "items": {
+              "$ref": "#/components/schemas/CategoryResponse"
+            }
+          },
+          "error": {
+            "description": "FAILED일 때 실패 원인",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "categories",
+          "error",
+          "id",
+          "lighthouseVersion",
+          "measuredAt",
+          "requestedAt",
+          "scores",
+          "status",
+          "url"
+        ]
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "description": "카테고리 하나의 리포트",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "accessibility"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lighthouse 카테고리 이름",
+            "example": "접근성"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "카테고리 점수 (0~1). 가중치가 있는 audit 중 하나라도 점수를 내지 못하면 null",
+            "example": 0.82
+          },
+          "passedCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "가중치가 있고 만점인 audit 수"
+          },
+          "deductions": {
+            "type": "array",
+            "description": "감점 내역. 가중치가 있고 만점이 아닌 audit, 감점이 큰 순",
+            "items": {
+              "$ref": "#/components/schemas/DeductionResponse"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "description": "감점 없는 개선 제안. 가중치가 0이고 통과하지 못한 audit",
+            "items": {
+              "$ref": "#/components/schemas/SuggestionResponse"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "description": "성능 지표 (FCP, LCP, TBT, CLS, SI). 성능 카테고리가 아니면 빈 목록",
+            "items": {
+              "$ref": "#/components/schemas/MetricResponse"
+            }
+          }
+        },
+        "required": [
+          "deductions",
+          "id",
+          "metrics",
+          "passedCount",
+          "score",
+          "suggestions",
+          "title"
+        ]
+      },
+      "DeductionResponse": {
+        "type": "object",
+        "description": "감점 내역 한 줄",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "image-alt"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "audit 점수 (0~1). 오류로 점수를 내지 못하면 null"
+          },
+          "scoreDisplayMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "binary"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double",
+            "description": "카테고리 안에서의 가중치 (LHR auditRefs)",
+            "example": 10
+          },
+          "deduction": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "감점 = 100 × weight × (1 − score) ÷ 카테고리 weight 합계. 반올림하지 않은 값이며, score가 null이면 null",
+            "example": 6.122448979591836
+          },
+          "nodeCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "위반한 요소 수"
+          },
+          "displayValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lighthouse가 보여 주는 값 (예: 2.3초)"
+          }
+        },
+        "required": [
+          "deduction",
+          "displayValue",
+          "id",
+          "nodeCount",
+          "score",
+          "scoreDisplayMode",
+          "title",
+          "weight"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "BLOCKED_URL"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "MetricResponse": {
+        "type": "object",
+        "description": "성능 지표",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "largest-contentful-paint"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "numericValue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "지표 값",
+            "example": 2345.6
+          },
+          "numericUnit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "millisecond"
+          },
+          "displayValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2.3초"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "지표 점수 (0~1)"
+          }
+        },
+        "required": [
+          "displayValue",
+          "id",
+          "numericUnit",
+          "numericValue",
+          "score",
+          "title"
+        ]
+      },
+      "SuggestionResponse": {
+        "type": "object",
+        "description": "감점 없는 개선 제안 한 줄",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "image-delivery-insight"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "scoreDisplayMode": {
+            "type": "string",
+            "example": "metricSavings"
+          },
+          "nodeCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "위반한 요소 수"
+          },
+          "displayValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "displayValue",
+          "id",
+          "nodeCount",
+          "score",
+          "scoreDisplayMode",
+          "title"
+        ]
+      },
+      "CellResponse": {
+        "type": "object",
+        "description": "표 칸 하나. 숫자 값(ms, timespanMs, bytes, numeric)은 number에, 나머지는 text에 둔다",
+        "properties": {
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "값의 종류 (Lighthouse ItemValueType)",
+            "example": "url"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "type"
+        ]
+      },
+      "HeadingResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "항목 키. 하위 항목 전용 열이면 null"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valueType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "bytes"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "valueType"
+        ]
+      },
+      "LighthouseAuditResponse": {
+        "type": "object",
+        "description": "측정 결과에 담긴 Lighthouse audit 하나의 상세",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "image-alt"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "왜 문제인지 설명하는 Lighthouse 문구. 마크다운 링크([글자](주소))와 코드(`코드`)를 담는다"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "audit 점수 (0~1). 통과/실패가 없거나 오류면 null"
+          },
+          "scoreDisplayMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "binary"
+          },
+          "displayValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nodes": {
+            "type": "array",
+            "description": "위반 요소. details 표 한 행에서 처음 나오는 요소 하나씩",
+            "items": {
+              "$ref": "#/components/schemas/NodeResponse"
+            }
+          },
+          "tables": {
+            "type": "array",
+            "description": "위반 요소만으로 이루어지지 않은 details 표 (성능 audit의 리소스 목록 등)",
+            "items": {
+              "$ref": "#/components/schemas/TableResponse"
+            }
+          }
+        },
+        "required": [
+          "description",
+          "displayValue",
+          "id",
+          "nodes",
+          "score",
+          "scoreDisplayMode",
+          "tables",
+          "title"
+        ]
+      },
+      "NodeResponse": {
+        "type": "object",
+        "description": "위반 요소",
+        "properties": {
+          "selector": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "body > img.product-thumb"
+          },
+          "snippet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "<img class=\"product-thumb\" src=\"a.png\">"
+          },
+          "explanation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "무엇을 고쳐야 하는지 (axe 설명)"
+          },
+          "nodeLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "요소를 사람이 알아볼 수 있게 줄인 이름"
+          }
+        },
+        "required": [
+          "explanation",
+          "nodeLabel",
+          "selector",
+          "snippet"
+        ]
+      },
+      "TableResponse": {
+        "type": "object",
+        "description": "details 표",
+        "properties": {
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeadingResponse"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "행마다 headings와 같은 순서의 칸",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CellResponse"
+              }
+            }
+          }
+        },
+        "required": [
+          "headings",
+          "rows"
+        ]
+      }
+    }
+  }
+}

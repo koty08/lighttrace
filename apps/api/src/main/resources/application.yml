@@ -23,6 +23,12 @@ spring:
         # 처리에 실패한 메시지를 다시 큐에 넣지 않는다 (무한 재전달 방지). 거부된 메시지는 audit.dlq로 간다
         default-requeue-rejected: false
 
+springdoc:
+  model-converters:
+    # 응답 DTO 필드의 jspecify @Nullable을 OpenAPI의 type: [..., "null"]로 표시한다 (web 타입 생성용, OpenApiConfig)
+    java-nullable-property-customizer:
+      enabled: true
+
 management:
   endpoints:
     web:

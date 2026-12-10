@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 @Schema(description = "측정 1건")
 public record AuditResponse(
@@ -14,20 +15,20 @@ public record AuditResponse(
 		@Schema(description = "측정한 페이지 주소") String url,
 		@Schema(description = "PENDING: 측정 중, COMPLETED: 완료, FAILED: 측정 불가") AuditStatus status,
 		Instant requestedAt,
-		@Schema(description = "측정이 끝난 시각. PENDING이면 null") Instant measuredAt,
+		@Schema(description = "측정이 끝난 시각. PENDING이면 null") @Nullable Instant measuredAt,
 		@Schema(description = "카테고리별 점수 (0~1). COMPLETED가 아니면 null",
-				example = "{\"performance\": 0.82, \"accessibility\": 0.91}") Map<String, Double> scores,
+				example = "{\"performance\": 0.82, \"accessibility\": 0.91}") @Nullable Map<String, Double> scores,
 		@Schema(description = "측정에 쓴 Lighthouse 버전. 측정 결과가 없으면 null",
-				example = "13.7.0") String lighthouseVersion,
+				example = "13.7.0") @Nullable String lighthouseVersion,
 		@Schema(description = "카테고리별 리포트 (감점 내역, 감점 없는 개선 제안, 성능 지표). 접근성, 성능, 그 밖의 카테고리(id 순) 순서지만 특정 카테고리는 id로 찾는다. 측정 결과가 없으면 빈 목록")
 		List<CategoryResponse> categories,
-		@Schema(description = "FAILED일 때 실패 원인") ErrorResponse error) {
+		@Schema(description = "FAILED일 때 실패 원인") @Nullable ErrorResponse error) {
 
 	@Schema(description = "카테고리 하나의 리포트")
 	public record CategoryResponse(@Schema(example = "accessibility") String id,
-			@Schema(description = "Lighthouse 카테고리 이름", example = "접근성") String title,
+			@Schema(description = "Lighthouse 카테고리 이름", example = "접근성") @Nullable String title,
 			@Schema(description = "카테고리 점수 (0~1). 가중치가 있는 audit 중 하나라도 점수를 내지 못하면 null",
-					example = "0.82") Double score,
+					example = "0.82") @Nullable Double score,
 			@Schema(description = "가중치가 있고 만점인 audit 수") int passedCount,
 			@Schema(description = "감점 내역. 가중치가 있고 만점이 아닌 audit, 감점이 큰 순") List<DeductionResponse> deductions,
 			@Schema(description = "감점 없는 개선 제안. 가중치가 0이고 통과하지 못한 audit") List<SuggestionResponse> suggestions,
@@ -43,14 +44,14 @@ public record AuditResponse(
 	}
 
 	@Schema(description = "감점 내역 한 줄")
-	public record DeductionResponse(@Schema(example = "image-alt") String id, String title,
-			@Schema(description = "audit 점수 (0~1). 오류로 점수를 내지 못하면 null") Double score,
-			@Schema(example = "binary") String scoreDisplayMode,
+	public record DeductionResponse(@Schema(example = "image-alt") String id, @Nullable String title,
+			@Schema(description = "audit 점수 (0~1). 오류로 점수를 내지 못하면 null") @Nullable Double score,
+			@Schema(example = "binary") @Nullable String scoreDisplayMode,
 			@Schema(description = "카테고리 안에서의 가중치 (LHR auditRefs)", example = "10") double weight,
 			@Schema(description = "감점 = 100 × weight × (1 − score) ÷ 카테고리 weight 합계. 반올림하지 않은 값이며, score가 null이면 null",
-					example = "6.122448979591836") Double deduction,
+					example = "6.122448979591836") @Nullable Double deduction,
 			@Schema(description = "위반한 요소 수") int nodeCount,
-			@Schema(description = "Lighthouse가 보여 주는 값 (예: 2.3초)") String displayValue) {
+			@Schema(description = "Lighthouse가 보여 주는 값 (예: 2.3초)") @Nullable String displayValue) {
 
 		static DeductionResponse from(AuditDetail.Deduction d) {
 			return new DeductionResponse(d.id(), d.title(), d.score(), d.scoreDisplayMode(), d.weight(),
@@ -60,9 +61,9 @@ public record AuditResponse(
 	}
 
 	@Schema(description = "감점 없는 개선 제안 한 줄")
-	public record SuggestionResponse(@Schema(example = "image-delivery-insight") String id, String title,
+	public record SuggestionResponse(@Schema(example = "image-delivery-insight") String id, @Nullable String title,
 			Double score, @Schema(example = "metricSavings") String scoreDisplayMode,
-			@Schema(description = "위반한 요소 수") int nodeCount, String displayValue) {
+			@Schema(description = "위반한 요소 수") int nodeCount, @Nullable String displayValue) {
 
 		static SuggestionResponse from(AuditDetail.Suggestion s) {
 			return new SuggestionResponse(s.id(), s.title(), s.score(), s.scoreDisplayMode(), s.nodeCount(),
@@ -72,11 +73,11 @@ public record AuditResponse(
 	}
 
 	@Schema(description = "성능 지표")
-	public record MetricResponse(@Schema(example = "largest-contentful-paint") String id, String title,
-			@Schema(description = "지표 값", example = "2345.6") Double numericValue,
-			@Schema(example = "millisecond") String numericUnit,
-			@Schema(example = "2.3초") String displayValue,
-			@Schema(description = "지표 점수 (0~1)") Double score) {
+	public record MetricResponse(@Schema(example = "largest-contentful-paint") String id, @Nullable String title,
+			@Schema(description = "지표 값", example = "2345.6") @Nullable Double numericValue,
+			@Schema(example = "millisecond") @Nullable String numericUnit,
+			@Schema(example = "2.3초") @Nullable String displayValue,
+			@Schema(description = "지표 점수 (0~1)") @Nullable Double score) {
 
 		static MetricResponse from(AuditDetail.Metric m) {
 			return new MetricResponse(m.id(), m.title(), m.numericValue(), m.numericUnit(), m.displayValue(),
