@@ -6,9 +6,16 @@ import static org.mockito.BDDMockito.then;
 
 import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.service.AuditDetail;
-import com.lighttrace.api.audit.service.AuditDetail.FailedAudit;
+import com.lighttrace.api.audit.service.AuditDetail.CategoryReport;
+import com.lighttrace.api.audit.service.AuditDetail.Deduction;
 import com.lighttrace.api.audit.service.AuditNotFoundException;
 import com.lighttrace.api.audit.service.AuditService;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Cell;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Table;
+import com.lighttrace.api.audit.service.LighthouseAuditNotFoundException;
 import com.lighttrace.api.common.url.HostResolver;
 import com.lighttrace.api.common.url.UrlPolicyConfig;
 import java.net.InetAddress;
@@ -114,20 +121,65 @@ class AuditControllerTests {
 	}
 
 	@Test
-	void getReturnsCompletedAuditWithFailedAudits() {
+	void getReturnsCompletedAuditWithCategoryReports() {
 		Audit audit = Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"));
 		audit.complete(Map.of("accessibility", 0.78), Instant.parse("2026-12-08T09:01:12Z"));
-		given(auditService.get(JOB_ID)).willReturn(
-				new AuditDetail(audit, List.of(new FailedAudit("image-alt", "alt", 0.0, "binary", 2))));
+		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(audit, "13.7.0",
+				List.of(new CategoryReport("accessibility", "접근성", 0.78, 20,
+						List.of(new Deduction("image-alt", "alt 없음", 0.0, "binary", 10, 6.1, 2, null)), List.of(),
+						List.of()))));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
 
 		assertThat(result).hasStatusOk();
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
 		assertThat(result).bodyJson().extractingPath("$.scores.accessibility").isEqualTo(0.78);
-		assertThat(result).bodyJson().extractingPath("$.audits[0].id").isEqualTo("image-alt");
-		assertThat(result).bodyJson().extractingPath("$.audits[0].nodeCount").isEqualTo(2);
+		assertThat(result).bodyJson().extractingPath("$.lighthouseVersion").isEqualTo("13.7.0");
+		assertThat(result).bodyJson().extractingPath("$.categories[0].title").isEqualTo("접근성");
+		assertThat(result).bodyJson().extractingPath("$.categories[0].passedCount").isEqualTo(20);
+		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].id").isEqualTo("image-alt");
+		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].deduction").isEqualTo(6.1);
+		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].nodeCount").isEqualTo(2);
 		assertThat(result).bodyJson().extractingPath("$.measuredAt").isEqualTo("2026-12-08T09:01:12Z");
+	}
+
+	@Test
+	void getPendingAuditHasEmptyCategories() {
+		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(
+				Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")), null, List.of()));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
+
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().extractingPath("$.categories").asArray().isEmpty();
+		assertThat(result).bodyJson().extractingPath("$.lighthouseVersion").isNull();
+	}
+
+	@Test
+	void getLighthouseAuditReturnsNodesAndTables() {
+		given(auditService.getLighthouseAudit(JOB_ID, "image-alt")).willReturn(new LighthouseAuditDetail("image-alt",
+				"alt 없음", "설명", 0.0, "binary", null,
+				List.of(new Node("body > img", "<img>", "Fix any of the following", "img")),
+				List.of(new Table(List.of(new Heading("url", "주소", "url")),
+						List.of(List.of(new Cell("url", "https://example.com/a.png", null)))))));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "image-alt");
+
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().extractingPath("$.nodes[0].selector").isEqualTo("body > img");
+		assertThat(result).bodyJson().extractingPath("$.nodes[0].explanation").isEqualTo("Fix any of the following");
+		assertThat(result).bodyJson().extractingPath("$.tables[0].headings[0].label").isEqualTo("주소");
+		assertThat(result).bodyJson().extractingPath("$.tables[0].rows[0][0].text").isEqualTo("https://example.com/a.png");
+	}
+
+	@Test
+	void getLighthouseAuditReturnsProblemDetailWhenMissing() {
+		given(auditService.getLighthouseAudit(JOB_ID, "no-such-audit"))
+			.willThrow(new LighthouseAuditNotFoundException(JOB_ID, "no-such-audit"));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "no-such-audit");
+
+		assertThat(result).hasStatus(HttpStatus.NOT_FOUND).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 	}
 
 	@Test

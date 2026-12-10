@@ -42,7 +42,8 @@ web
 
 현재 있는 것 (`docs/architecture.md` 8절 3단계까지):
 
-- `POST /api/v1/audits`로 URL 하나의 performance·accessibility 측정 요청, `GET /api/v1/audits/{id}`로 점수와 실패한 audit 조회
+- `POST /api/v1/audits`로 URL 하나의 performance·accessibility 측정 요청, `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표 조회, audit별 위반 요소(selector·snippet·explanation) 조회
+- audit 제목·설명은 Lighthouse 한국어 로케일 문구다
 - 측정 상태: `PENDING` → `COMPLETED` 또는 `FAILED`
 - 내부망·localhost 주소는 측정할 수 없다 (SSRF 차단, 막히면 400)
 - 저장되는 LHR은 요청한 카테고리의 audit만 남긴 것이다. 스크린샷·filmstrip·trace는 저장하지 않는다

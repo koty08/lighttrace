@@ -1,6 +1,7 @@
 package com.lighttrace.api.audit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -12,7 +13,6 @@ import com.lighttrace.api.audit.domain.AuditLhr;
 import com.lighttrace.api.audit.domain.AuditStatus;
 import com.lighttrace.api.audit.repository.AuditLhrRepository;
 import com.lighttrace.api.audit.repository.AuditRepository;
-import com.lighttrace.api.audit.service.AuditDetail.FailedAudit;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -134,34 +134,69 @@ class AuditServiceTests {
 	}
 
 	@Test
-	void failedAuditsListsOnlyFailingScoredAuditsByWeight() {
-		String lhr = """
-				{
-				  "categories": {
-				    "accessibility": {
-				      "auditRefs": [
-				        { "id": "html-has-lang", "weight": 7 },
-				        { "id": "image-alt", "weight": 10 },
-				        { "id": "color-contrast", "weight": 7 },
-				        { "id": "button-name", "weight": 10 },
-				        { "id": "tabindex", "weight": 0 },
-				        { "id": "missing", "weight": 3 }
-				      ]
-				    }
-				  },
-				  "audits": {
-				    "html-has-lang": { "title": "lang", "score": 0, "scoreDisplayMode": "binary" },
-				    "image-alt": { "title": "alt", "score": 0, "scoreDisplayMode": "binary",
-				      "details": { "items": [{}, {}] } },
-				    "color-contrast": { "title": "contrast", "score": 1, "scoreDisplayMode": "binary" },
-				    "button-name": { "title": "button", "score": null, "scoreDisplayMode": "notApplicable" },
-				    "tabindex": { "title": "tabindex", "score": null, "scoreDisplayMode": "manual" }
-				  }
-				}
-				""";
+	void getReadsReportFromLhr() {
+		Audit audit = Audit.request(JOB_ID, "https://example.com", REQUESTED_AT);
+		audit.complete(Map.of("accessibility", 0.0), MEASURED_AT);
+		given(auditRepository.findById(JOB_ID)).willReturn(Optional.of(audit));
+		given(auditLhrRepository.findById(JOB_ID)).willReturn(Optional.of(new AuditLhr(JOB_ID, """
+				{ "lighthouseVersion": "13.7.0",
+				  "categories": { "accessibility": { "id": "accessibility", "score": 0,
+				    "auditRefs": [{ "id": "image-alt", "weight": 10 }] } },
+				  "audits": { "image-alt": { "title": "alt 없음", "score": 0, "scoreDisplayMode": "binary" } } }
+				""")));
 
-		assertThat(service.failedAudits(lhr)).containsExactly(new FailedAudit("image-alt", "alt", 0.0, "binary", 2),
-				new FailedAudit("html-has-lang", "lang", 0.0, "binary", 0));
+		AuditDetail detail = service.get(JOB_ID);
+
+		assertThat(detail.audit()).isSameAs(audit);
+		assertThat(detail.lighthouseVersion()).isEqualTo("13.7.0");
+		assertThat(detail.categories()).singleElement()
+			.satisfies(c -> assertThat(c.deductions()).singleElement()
+				.satisfies(d -> assertThat(d.deduction()).isEqualTo(100.0)));
+	}
+
+	@Test
+	void getWithoutLhrHasNoReport() {
+		Audit audit = Audit.request(JOB_ID, "https://example.com", REQUESTED_AT);
+		given(auditRepository.findById(JOB_ID)).willReturn(Optional.of(audit));
+		given(auditLhrRepository.findById(JOB_ID)).willReturn(Optional.empty());
+
+		AuditDetail detail = service.get(JOB_ID);
+
+		assertThat(detail.lighthouseVersion()).isNull();
+		assertThat(detail.categories()).isEmpty();
+	}
+
+	@Test
+	void getLighthouseAuditReadsSingleAudit() {
+		given(auditRepository.existsById(JOB_ID)).willReturn(true);
+		given(auditLhrRepository.findLighthouseAudit(JOB_ID, "image-alt")).willReturn(Optional.of("""
+				{ "id": "image-alt", "title": "alt 없음", "details": { "type": "table",
+				  "headings": [{ "key": "node", "valueType": "node" }],
+				  "items": [{ "node": { "type": "node", "selector": "img" } }] } }
+				"""));
+
+		LighthouseAuditDetail detail = service.getLighthouseAudit(JOB_ID, "image-alt");
+
+		assertThat(detail.nodes()).extracting(LighthouseAuditDetail.Node::selector).containsExactly("img");
+	}
+
+	@Test
+	void getLighthouseAuditOfUnknownAuditThrows() {
+		given(auditRepository.existsById(JOB_ID)).willReturn(false);
+
+		assertThatThrownBy(() -> service.getLighthouseAudit(JOB_ID, "image-alt"))
+			.isInstanceOf(AuditNotFoundException.class);
+		then(auditLhrRepository).should(never()).findLighthouseAudit(any(), any());
+	}
+
+	@Test
+	void getLighthouseAuditMissingFromResultThrows() {
+		given(auditRepository.existsById(JOB_ID)).willReturn(true);
+		given(auditLhrRepository.findLighthouseAudit(JOB_ID, "no-such-audit")).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.getLighthouseAudit(JOB_ID, "no-such-audit"))
+			.isInstanceOf(LighthouseAuditNotFoundException.class)
+			.hasMessage("측정 결과에 없는 항목입니다: no-such-audit (측정 " + JOB_ID + ")");
 	}
 
 }

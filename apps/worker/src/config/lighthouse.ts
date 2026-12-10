@@ -14,6 +14,8 @@ export const chromeFlags = [
 export const baseLighthouseFlags: Flags = {
   output: "json",
   logLevel: "error",
+  // audit 제목·설명·displayValue를 한국어로 받는다. 점수에는 영향이 없다 (docs/architecture.md 4.10)
+  locale: "ko",
   // 전체 페이지 스크린샷(base64)은 크기만 크고 저장하지 않으므로 만들지 않는다
   disableFullPageScreenshot: true,
 };

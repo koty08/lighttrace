@@ -137,8 +137,22 @@ class AuditFlowE2ETests {
 		assertThat(audit.path("scores").path("performance").asDouble()).isBetween(0.0, 1.0);
 		// performance를 요청하면 worker가 세 번 재서 성능 점수가 가운데인 실행을 보낸다
 		assertThat(worker.getLogs()).contains("(3/3) performance=");
-		assertThat(audit.path("audits").findValuesAsString("id")).contains("image-alt", "button-name",
+		// 감점 내역은 카테고리별로 나뉘고, Lighthouse를 한국어 로케일로 실행해 제목이 한국어다
+		assertThat(audit.path("lighthouseVersion").asString()).isNotBlank();
+		JsonNode accessibility = category(audit, "accessibility");
+		assertThat(accessibility.path("title").asString()).isEqualTo("접근성");
+		assertThat(accessibility.path("deductions").findValuesAsString("id")).contains("image-alt", "button-name",
 				"html-has-lang");
+		assertThat(category(audit, "performance").path("metrics").findValuesAsString("id"))
+			.contains("largest-contentful-paint");
+		// 위반 요소 상세는 따로 조회한다
+		var imageAlt = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "image-alt").exchange();
+		assertThat(imageAlt).hasStatusOk();
+		assertThat(jsonMapper.readTree(imageAlt.getResponse().getContentAsByteArray())
+			.path("nodes")
+			.path(0)
+			.path("selector")
+			.asString()).contains("img");
 		// 위반 노드 정보(details)가 LHR과 함께 저장된다
 		assertThat(jdbc.queryForObject(
 				"select jsonb_array_length(lhr -> 'audits' -> 'image-alt' -> 'details' -> 'items')"
@@ -222,6 +236,15 @@ class AuditFlowE2ETests {
 		var result = mvc.get().uri("/api/v1/audits/{id}", id).exchange();
 		assertThat(result).hasStatusOk();
 		return jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+	}
+
+	private static JsonNode category(JsonNode audit, String id) {
+		for (JsonNode category : audit.path("categories")) {
+			if (category.path("id").asString().equals(id)) {
+				return category;
+			}
+		}
+		throw new AssertionError("카테고리가 없습니다: " + id);
 	}
 
 }
