@@ -1,0 +1,13 @@
+{
+  // 브라우저 코드(src). Vite가 번들하므로 루트의 NodeNext 대신 bundler 해석을 쓰고, 상대 import에 확장자를 붙이지 않는다
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "include": ["src"]
+}

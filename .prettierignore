@@ -9,3 +9,9 @@ apps/api
 
 # Impeccable 도구가 쓰는 설정·브리프·작업 파일
 .impeccable
+
+# 생성 파일 (TanStack Router 플러그인, openapi-typescript)
+apps/web/src/routeTree.gen.ts
+apps/web/src/shared/api/schema.d.ts
+apps/web/playwright-report
+apps/web/test-results
