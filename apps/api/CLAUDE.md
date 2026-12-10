@@ -31,7 +31,7 @@ com.lighttrace.api
 │   ├── service/     비즈니스 로직, 트랜잭션 경계
 │   ├── domain/      엔티티, 도메인 로직
 │   ├── repository/  Spring Data JPA 리포지토리
-│   └── messaging/   audit.request 발행, audit.result 수신
+│   └── messaging/   audit.request 발행, audit.result·audit.dlq 수신
 ├── target/        측정 대상 URL, 정기 측정 스케줄
 ├── user/          사용자
 └── common/        에러 처리, URL 검증, 공통 설정
@@ -60,6 +60,8 @@ com.lighttrace.api
 - 큐, exchange, DLX 선언은 `common/config`의 AMQP 설정 클래스 한 곳에서만 한다
 - 메시지는 Jackson으로 JSON 직렬화하고, 형식은 `packages/schema`를 따른다
 - `audit.result` 수신 시 `jobId`로 이미 저장된 결과인지 먼저 확인한다 (멱등 처리)
+- 형식을 믿을 수 없는 메시지를 받는 리스너(`audit.dlq`)는 `@RabbitListener` 대신 `MessageListener`로 등록한다. `@RabbitListener`는 메서드 호출 전에 Jackson 변환을 해서, JSON이 아니거나 `__TypeId__` 클래스가 신뢰 패키지 밖인 메시지는 리스너에 닿기 전에 버려진다 (`AuditDeadLetterListener`)
+- `@TransactionalEventListener(AFTER_COMMIT)`에서 부르는 DB 변경 service 메서드는 `REQUIRES_NEW`로 둔다. 기본값(REQUIRED)은 이미 끝난 트랜잭션에 합류해 커밋되지 않는다 (`AuditService.failPublish`)
 
 ## 그 밖의 규칙
 
@@ -69,3 +71,5 @@ com.lighttrace.api
 - 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성하고 클래스에 `@Tag("integration")`을 붙인다. 공용 컨테이너 설정은 `TestcontainersConfiguration`을 `@Import`한다. 태그가 없으면 `test` 태스크와 Stop 훅에서 Docker를 찾다가 실패한다. service 로직은 단위 테스트로 검증한다
 - 실제 worker 컨테이너가 필요한 테스트는 `@Tag("e2e")`를 붙인다 (`AuditFlowE2ETests` 참고)
 - 큐 메시지를 다루는 테스트는 `MessageSchemas.assertValid`로 `packages/schema`의 스키마에 맞는지 확인한다
+- 소비자가 ack 없이 죽는 상황은 `CachingConnectionFactory.getRabbitConnectionFactory().newConnection()`으로 연 연결을 닫아 흉내 낸다. Spring 캐시 채널은 `close()`해도 실제로 닫히지 않아 메시지가 큐로 돌아가지 않는다
+- `JdbcTemplate` SQL에서 jsonb의 `?` 연산자는 JDBC 파라미터 자리로 해석된다. `-> 'key' is null` 같은 식으로 바꿔 쓴다
