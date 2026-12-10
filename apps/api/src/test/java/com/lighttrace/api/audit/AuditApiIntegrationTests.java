@@ -1,6 +1,7 @@
 package com.lighttrace.api.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import com.lighttrace.api.MessageSchemas;
@@ -48,12 +49,13 @@ class AuditApiIntegrationTests {
 	private static final String LHR = """
 			{
 			  "lighthouseVersion": "13.7.0",
-			  "categories": { "accessibility": { "id": "accessibility", "score": 0.78,
+			  "categories": { "accessibility": { "id": "accessibility", "title": "접근성", "score": 0.41,
 			    "auditRefs": [{ "id": "image-alt", "weight": 10 }, { "id": "html-has-lang", "weight": 7 }] } },
 			  "audits": {
 			    "image-alt": { "id": "image-alt", "title": "Image elements do not have [alt] attributes",
 			      "score": 0, "scoreDisplayMode": "binary",
-			      "details": { "type": "table", "items": [{ "node": { "selector": "body > img" } }] } },
+			      "details": { "type": "table", "headings": [{ "key": "node", "valueType": "node" }],
+			        "items": [{ "node": { "type": "node", "selector": "body > img", "snippet": "<img>" } }] } },
 			    "html-has-lang": { "id": "html-has-lang", "title": "<html> has [lang]", "score": 1,
 			      "scoreDisplayMode": "binary" }
 			  }
@@ -109,9 +111,15 @@ class AuditApiIntegrationTests {
 		assertThat(audit.path("status").asString()).isEqualTo("COMPLETED");
 		assertThat(audit.path("scores").path("accessibility").asDouble()).isEqualTo(0.78);
 		assertThat(audit.path("measuredAt").asString()).isEqualTo("2026-12-08T09:01:12Z");
-		assertThat(audit.path("audits")).hasSize(1);
-		assertThat(audit.path("audits").path(0).path("id").asString()).isEqualTo("image-alt");
-		assertThat(audit.path("audits").path(0).path("nodeCount").asInt()).isEqualTo(1);
+		assertThat(audit.path("lighthouseVersion").asString()).isEqualTo("13.7.0");
+		JsonNode accessibility = audit.path("categories").path(0);
+		assertThat(accessibility.path("id").asString()).isEqualTo("accessibility");
+		assertThat(accessibility.path("passedCount").asInt()).isEqualTo(1);
+		assertThat(accessibility.path("deductions")).hasSize(1);
+		assertThat(accessibility.path("deductions").path(0).path("id").asString()).isEqualTo("image-alt");
+		assertThat(accessibility.path("deductions").path(0).path("deduction").asDouble())
+			.isCloseTo(100.0 * 10 / 17, within(1e-9));
+		assertThat(accessibility.path("deductions").path(0).path("nodeCount").asInt()).isEqualTo(1);
 		// LHR이 문자열이 아니라 jsonb 객체로 저장된다
 		assertThat(jdbc.queryForObject(
 				"select lhr -> 'audits' -> 'image-alt' -> 'details' -> 'items' -> 0 -> 'node' ->> 'selector'"
@@ -225,6 +233,31 @@ class AuditApiIntegrationTests {
 		publishResult(successResult(id, 0.9, null));
 
 		assertThat(awaitCompleted(id).path("status").asString()).isEqualTo("COMPLETED");
+	}
+
+	@Test
+	void lighthouseAuditDetailIsReadFromStoredLhr() {
+		String id = createAudit();
+		publishResult(successResult(id, 0.41, LHR));
+		awaitCompleted(id);
+
+		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "image-alt").exchange();
+
+		assertThat(result).hasStatusOk();
+		JsonNode detail = json(result.getResponse().getContentAsByteArray());
+		assertThat(detail.path("title").asString()).isEqualTo("Image elements do not have [alt] attributes");
+		assertThat(detail.path("nodes").path(0).path("selector").asString()).isEqualTo("body > img");
+		assertThat(detail.path("nodes").path(0).path("snippet").asString()).isEqualTo("<img>");
+		// 측정 결과에 없는 audit, 결과가 아직 없는 측정, 없는 측정은 404
+		assertThat(mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "no-such-audit"))
+			.hasStatus(HttpStatus.NOT_FOUND)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		String pending = createAudit();
+		assertThat(mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", pending, "image-alt"))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.get()
+			.uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", "01JF3K8Z5Q9X7V2M4N6P8R0T1W", "image-alt"))
+			.hasStatus(HttpStatus.NOT_FOUND);
 	}
 
 	@Test

@@ -5,15 +5,9 @@ import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.domain.AuditLhr;
 import com.lighttrace.api.audit.repository.AuditLhrRepository;
 import com.lighttrace.api.audit.repository.AuditRepository;
-import com.lighttrace.api.audit.service.AuditDetail.FailedAudit;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,9 +27,6 @@ public class AuditService {
 
 	/** audit.request 발행 실패 (브로커 연결 실패, 확인 거부·시간 초과) */
 	public static final String PUBLISH_FAILED = "PUBLISH_FAILED";
-
-	/** 점수가 0~1로 나오는 audit. informative·manual·notApplicable은 통과/실패가 없다 */
-	private static final Set<String> SCORED_DISPLAY_MODES = Set.of("binary", "numeric", "metricSavings");
 
 	private final AuditRepository auditRepository;
 
@@ -67,10 +58,21 @@ public class AuditService {
 	@Transactional(readOnly = true)
 	public AuditDetail get(String id) {
 		Audit audit = auditRepository.findById(id).orElseThrow(() -> new AuditNotFoundException(id));
-		List<FailedAudit> failedAudits = auditLhrRepository.findById(id)
-			.map(lhr -> failedAudits(lhr.getLhr()))
-			.orElse(List.of());
-		return new AuditDetail(audit, failedAudits);
+		return auditLhrRepository.findById(id).map(stored -> {
+			JsonNode lhr = jsonMapper.readTree(stored.getLhr());
+			return new AuditDetail(audit, LhrReport.lighthouseVersion(lhr), LhrReport.categories(lhr));
+		}).orElseGet(() -> new AuditDetail(audit, null, List.of()));
+	}
+
+	/** 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표) */
+	@Transactional(readOnly = true)
+	public LighthouseAuditDetail getLighthouseAudit(String id, String lighthouseAuditId) {
+		if (!auditRepository.existsById(id)) {
+			throw new AuditNotFoundException(id);
+		}
+		String audit = auditLhrRepository.findLighthouseAudit(id, lighthouseAuditId)
+			.orElseThrow(() -> new LighthouseAuditNotFoundException(id, lighthouseAuditId));
+		return LhrReport.lighthouseAudit(jsonMapper.readTree(audit));
 	}
 
 	/**
@@ -107,31 +109,6 @@ public class AuditService {
 	public void failPublish(String jobId) {
 		applyResult(new AuditResult.Failed(jobId, PUBLISH_FAILED, "측정 작업을 보내지 못했습니다. 다시 요청해 주세요",
 				Instant.now()));
-	}
-
-	/** LHR에서 통과하지 못한 audit을 카테고리 내 가중치가 큰 순서로 뽑는다 */
-	List<FailedAudit> failedAudits(String lhrJson) {
-		JsonNode lhr = jsonMapper.readTree(lhrJson);
-
-		Map<String, Double> weights = new LinkedHashMap<>();
-		for (JsonNode category : lhr.path("categories")) {
-			for (JsonNode ref : category.path("auditRefs")) {
-				weights.merge(ref.path("id").asString(), ref.path("weight").asDouble(0), Math::max);
-			}
-		}
-
-		List<FailedAudit> failed = new ArrayList<>();
-		weights.forEach((id, weight) -> {
-			JsonNode audit = lhr.path("audits").path(id);
-			JsonNode score = audit.path("score");
-			String mode = audit.path("scoreDisplayMode").asString("");
-			if (score.isNumber() && score.asDouble() < 1 && SCORED_DISPLAY_MODES.contains(mode)) {
-				failed.add(new FailedAudit(id, audit.path("title").asString(""), score.asDouble(), mode,
-						audit.path("details").path("items").size()));
-			}
-		});
-		failed.sort(Comparator.comparingDouble((FailedAudit a) -> weights.get(a.id())).reversed());
-		return failed;
 	}
 
 }
