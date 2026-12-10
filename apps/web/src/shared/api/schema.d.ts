@@ -241,6 +241,26 @@ export interface components {
             /** Format: double */
             number: number | null;
         };
+        /** @description 지표에 영향을 준 audit 하나 */
+        ContributorResponse: {
+            /** @example render-blocking-insight */
+            id: string;
+            title: string | null;
+            /**
+             * Format: double
+             * @description audit 점수 (0~1). Lighthouse는 informative audit의 점수를 1로 둔다. 점수를 내지 못했으면 null
+             */
+            score: number | null;
+            /** @example metricSavings */
+            scoreDisplayMode: string | null;
+            /**
+             * Format: double
+             * @description 이 지표를 줄일 수 있는 양. LCP·FCP·TBT는 밀리초, CLS는 이동 점수. 0이면 관련은 있지만 양을 추정하지 않은 것
+             * @example 1850
+             */
+            savings: number;
+            displayValue: string | null;
+        };
         HeadingResponse: {
             /** @description 항목 키. 하위 항목 전용 열이면 null */
             key: string | null;
@@ -263,12 +283,26 @@ export interface components {
             /** @example binary */
             scoreDisplayMode: string | null;
             displayValue: string | null;
-            /** @description 위반 요소. details 표 한 행에서 처음 나오는 요소 하나씩 */
+            /** @description details에서 찾은 요소. 표 한 행에서 처음 나오는 요소 하나씩과, 표 밖에 놓인 요소(LCP 요소 등). 접근성 audit이면 위반 요소, 성능 audit이면 관련 요소다 */
             nodes: components["schemas"]["NodeResponse"][];
             /** @description 위반 요소만으로 이루어지지 않은 details 표 (성능 audit의 리소스 목록 등) */
             tables: components["schemas"]["TableResponse"][];
+            /** @description 성능 지표 audit이면 그 지표에 영향을 준 audit. 지표가 아니면 null */
+            contributors: components["schemas"]["MetricContributorsResponse"] | null;
         };
-        /** @description 위반 요소 */
+        /** @description 성능 지표에 영향을 준 audit (Lighthouse 리포트의 지표 필터와 같은 기준) */
+        MetricContributorsResponse: {
+            /**
+             * @description 지표 약칭. audit의 metricSavings 키
+             * @example LCP
+             */
+            acronym: string;
+            /** @description 측정 결과에 지표별 원인 정보(metricSavings)가 저장돼 있는지. 저장하기 전의 측정이면 false이고 audits는 비어 있다 */
+            recorded: boolean;
+            /** @description 이 지표를 줄일 수 있는 양이 큰 순, 같으면 점수가 낮은 순 */
+            audits: components["schemas"]["ContributorResponse"][];
+        };
+        /** @description details의 요소 하나 (접근성 audit의 위반 요소, 성능 audit의 LCP 요소 등) */
         NodeResponse: {
             /** @example body > img.product-thumb */
             selector: string | null;

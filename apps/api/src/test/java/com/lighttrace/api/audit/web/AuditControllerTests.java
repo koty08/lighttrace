@@ -12,7 +12,9 @@ import com.lighttrace.api.audit.service.AuditNotFoundException;
 import com.lighttrace.api.audit.service.AuditService;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Cell;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Contributor;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Table;
 import com.lighttrace.api.audit.service.LighthouseAuditNotFoundException;
@@ -161,7 +163,8 @@ class AuditControllerTests {
 				"alt 없음", "설명", 0.0, "binary", null,
 				List.of(new Node("body > img", "<img>", "Fix any of the following", "img")),
 				List.of(new Table(List.of(new Heading("url", "주소", "url")),
-						List.of(List.of(new Cell("url", "https://example.com/a.png", null)))))));
+						List.of(List.of(new Cell("url", "https://example.com/a.png", null))))),
+				null));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "image-alt");
 
@@ -170,6 +173,23 @@ class AuditControllerTests {
 		assertThat(result).bodyJson().extractingPath("$.nodes[0].explanation").isEqualTo("Fix any of the following");
 		assertThat(result).bodyJson().extractingPath("$.tables[0].headings[0].label").isEqualTo("주소");
 		assertThat(result).bodyJson().extractingPath("$.tables[0].rows[0][0].text").isEqualTo("https://example.com/a.png");
+		assertThat(result).bodyJson().extractingPath("$.contributors").isNull();
+	}
+
+	@Test
+	void getLighthouseAuditOfMetricReturnsContributors() {
+		given(auditService.getLighthouseAudit(JOB_ID, "first-contentful-paint"))
+			.willReturn(new LighthouseAuditDetail("first-contentful-paint", "FCP", "설명", 0.26, "numeric", "3.1초",
+					List.of(), List.of(), new MetricContributors("FCP", true, List.of(new Contributor(
+							"render-blocking-insight", "렌더링 차단 요청", 0.0, "metricSavings", 1850, "예상 절감 1,850ms")))));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "first-contentful-paint");
+
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().extractingPath("$.contributors.acronym").isEqualTo("FCP");
+		assertThat(result).bodyJson().extractingPath("$.contributors.recorded").isEqualTo(true);
+		assertThat(result).bodyJson().extractingPath("$.contributors.audits[0].id").isEqualTo("render-blocking-insight");
+		assertThat(result).bodyJson().extractingPath("$.contributors.audits[0].savings").isEqualTo(1850.0);
 	}
 
 	@Test

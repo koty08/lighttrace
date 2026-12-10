@@ -8,7 +8,9 @@ import com.lighttrace.api.audit.service.AuditDetail.Deduction;
 import com.lighttrace.api.audit.service.AuditDetail.Metric;
 import com.lighttrace.api.audit.service.AuditDetail.Suggestion;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Cell;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.Contributor;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
+import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -207,13 +209,16 @@ class LhrReportTests {
 				      "items": [{ "node": { "type": "node", "selector": "img.hero", "nodeLabel": "히어로" },
 				                  "url": "https://example.com/hero.jpg",
 				                  "size": { "type": "numeric", "value": 2048, "granularity": 1 } }] } },
-				    { "type": "node", "selector": "ignored" }
+				    { "type": "node", "selector": "img.lcp", "snippet": "<img class='lcp'>" }
 				  ] } }
 				""");
 
 		LighthouseAuditDetail detail = LhrReport.lighthouseAudit(audit);
 
-		assertThat(detail.nodes()).containsExactly(new Node("img.hero", null, null, "히어로"));
+		// 표 안의 요소와, list 안에 표와 나란히 놓인 요소(lcp-breakdown-insight의 LCP 요소)를 순서대로 모은다
+		assertThat(detail.nodes()).containsExactly(new Node("img.hero", null, null, "히어로"),
+				new Node("img.lcp", "<img class='lcp'>", null, null));
+		assertThat(detail.contributors()).isNull();
 		assertThat(detail.tables()).hasSize(2);
 		assertThat(detail.tables().getFirst().headings())
 			.containsExactly(new Heading("label", "단계", "text"), new Heading("duration", "시간", "ms"));
@@ -222,6 +227,74 @@ class LhrReportTests {
 				List.of(new Cell("text", "지연", null), Cell.EMPTY));
 		assertThat(detail.tables().get(1).rows()).containsExactly(List.of(new Cell("node", "히어로", null),
 				new Cell("url", "https://example.com/hero.jpg", null), new Cell("numeric", null, 2048.0), Cell.EMPTY));
+	}
+
+	/** 성능 auditRefs와 audit 요약. AuditLhrRepository.findLighthouseAudit의 metricContext와 같은 모양 */
+	private static final String METRIC_CONTEXT = """
+			{ "auditRefs": [
+			    { "id": "first-contentful-paint", "weight": 10, "group": "metrics", "acronym": "FCP" },
+			    { "id": "largest-contentful-paint", "weight": 25, "group": "metrics", "acronym": "LCP" },
+			    { "id": "render-blocking-insight", "weight": 0, "group": "insights" },
+			    { "id": "image-delivery-insight", "weight": 0, "group": "insights" },
+			    { "id": "lcp-breakdown-insight", "weight": 0, "group": "insights" },
+			    { "id": "cache-insight", "weight": 0, "group": "insights" },
+			    { "id": "modern-http-insight", "weight": 0, "group": "insights" },
+			    { "id": "unused-css-rules", "weight": 0, "group": "diagnostics" },
+			    { "id": "redirects", "weight": 0, "group": "hidden" }
+			  ],
+			  "audits": {
+			    "first-contentful-paint": { "id": "first-contentful-paint", "score": 0.26, "scoreDisplayMode": "numeric" },
+			    "largest-contentful-paint": { "id": "largest-contentful-paint", "score": 0, "scoreDisplayMode": "numeric" },
+			    "render-blocking-insight": { "title": "렌더링 차단 요청", "score": 0, "scoreDisplayMode": "metricSavings",
+			      "displayValue": "예상 절감 1,850ms", "metricSavings": { "FCP": 1850, "LCP": 0 } },
+			    "image-delivery-insight": { "title": "이미지 전송 개선", "score": 0, "scoreDisplayMode": "metricSavings",
+			      "metricSavings": { "FCP": 0, "LCP": 8650 } },
+			    "lcp-breakdown-insight": { "title": "LCP 분석", "score": 1, "scoreDisplayMode": "informative",
+			      "metricSavings": { "LCP": 0 } },
+			    "cache-insight": { "title": "캐시", "score": 0.5, "scoreDisplayMode": "metricSavings",
+			      "metricSavings": { "FCP": 0, "LCP": 0 } },
+			    "modern-http-insight": { "title": "최신 HTTP", "score": 1, "scoreDisplayMode": "metricSavings",
+			      "metricSavings": { "FCP": 0, "LCP": 0 } },
+			    "unused-css-rules": { "title": "사용하지 않는 CSS", "score": 0, "scoreDisplayMode": "metricSavings",
+			      "metricSavings": { "FCP": 650, "LCP": 650 } },
+			    "redirects": { "title": "리디렉션", "score": 0, "scoreDisplayMode": "metricSavings",
+			      "metricSavings": { "FCP": 800, "LCP": 800 } }
+			  } }
+			""";
+
+	@Test
+	void metricContributorsFollowLighthouseMetricFilterSortedBySavings() {
+		MetricContributors lcp = LhrReport.contributors("largest-contentful-paint", JSON.readTree(METRIC_CONTEXT));
+
+		assertThat(lcp.acronym()).isEqualTo("LCP");
+		assertThat(lcp.recorded()).isTrue();
+		// 통과한 것(modern-http-insight)과 hidden 그룹(redirects)은 빼고, informative(lcp-breakdown-insight)와 절감량 0은 넣는다.
+		// 절감량이 큰 순, 같으면 점수가 낮은 순(Lighthouse는 informative 점수를 1로 둔다)
+		assertThat(lcp.audits()).extracting(Contributor::id)
+			.containsExactly("image-delivery-insight", "unused-css-rules", "render-blocking-insight", "cache-insight",
+					"lcp-breakdown-insight");
+		assertThat(lcp.audits().getFirst())
+			.isEqualTo(new Contributor("image-delivery-insight", "이미지 전송 개선", 0.0, "metricSavings", 8650, null));
+
+		MetricContributors fcp = LhrReport.contributors("first-contentful-paint", JSON.readTree(METRIC_CONTEXT));
+		assertThat(fcp.audits()).extracting(Contributor::id)
+			.containsExactly("render-blocking-insight", "unused-css-rules", "image-delivery-insight", "cache-insight");
+	}
+
+	@Test
+	void metricContributorsAreNotRecordedForAuditsStoredWithoutSavings() {
+		String withoutSavings = METRIC_CONTEXT.replaceAll(",\\s*\"metricSavings\": \\{[^}]*\\}", "");
+
+		MetricContributors lcp = LhrReport.contributors("largest-contentful-paint", JSON.readTree(withoutSavings));
+
+		assertThat(lcp).isEqualTo(new MetricContributors("LCP", false, List.of()));
+	}
+
+	@Test
+	void nonMetricAuditHasNoContributors() {
+		assertThat(LhrReport.contributors("render-blocking-insight", JSON.readTree(METRIC_CONTEXT))).isNull();
+		assertThat(LhrReport.lighthouseAudit(JSON.readTree("{ \"id\": \"first-contentful-paint\" }")).contributors())
+			.isNull();
 	}
 
 	@Test

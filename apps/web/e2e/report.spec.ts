@@ -5,6 +5,8 @@ import {
   COMPLETED_AUDIT,
   expectNoA11yViolations,
   failedAudit,
+  LCP_BREAKDOWN_DETAIL,
+  LCP_DETAIL,
   LINK_NAME_DETAIL,
   mockApi,
   pendingAudit,
@@ -21,6 +23,12 @@ async function mockReport(page: Page) {
     }
     if (path.endsWith("/lighthouse-audits/render-blocking-insight")) {
       return RENDER_BLOCKING_DETAIL;
+    }
+    if (path.endsWith("/lighthouse-audits/largest-contentful-paint")) {
+      return LCP_DETAIL;
+    }
+    if (path.endsWith("/lighthouse-audits/lcp-breakdown-insight")) {
+      return LCP_BREAKDOWN_DETAIL;
     }
     return undefined;
   });
@@ -48,6 +56,20 @@ test("expanded rows and the performance tab pass axe", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "전송 크기" })).toBeVisible();
   await expect(page).toHaveURL(/category=performance/);
   await expect(page).toHaveURL(/open=render-blocking-insight/);
+  await expectNoA11yViolations(page);
+});
+
+test("a metric row lists its causes and opens one inside the row, passing axe", async ({
+  page,
+}) => {
+  await mockReport(page);
+  await page.goto(`/audits/${AUDIT_ID}?category=performance&open=largest-contentful-paint`);
+
+  const causes = page.getByRole("list", { name: "LCP에 영향을 준 항목 5개" });
+  await expect(causes).toBeVisible();
+  await causes.getByRole("button", { name: /^LCP 분석/ }).click();
+  await expect(page.getByRole("heading", { level: 4, name: "LCP 요소 1개" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "하위 파트" })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
@@ -106,11 +128,11 @@ test.describe("narrow screen", () => {
   });
 });
 
-/** 장부 머리글 칸들의 [왼쪽, 오른쪽] 위치. 숨은 열은 빠진다 */
+/** 장부 머리글 칸들의 [왼쪽, 오른쪽] 위치. 숨은 열과, 펼친 상세 안에 든 표의 머리글은 빠진다 */
 async function columnEdges(page: Page, name: RegExp) {
   return page
     .getByRole("table", { name })
-    .getByRole("columnheader")
+    .locator(":scope > thead > tr > th")
     .evaluateAll((headers) =>
       headers
         .map((header) => header.getBoundingClientRect())
@@ -132,5 +154,24 @@ for (const width of [390, 700, 1440]) {
     await expect(page.getByRole("list", { name: "위반 요소 12개" })).toBeVisible();
 
     expect(await columnEdges(page, /접근성 감점 내역/)).toEqual(before);
+  });
+
+  test(`opening a metric cause keeps the ledger columns in place at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockReport(page);
+    await page.goto(`/audits/${AUDIT_ID}?category=performance`);
+    const before = await columnEdges(page, /성능 감점 내역/);
+
+    await page.getByRole("button", { name: /^Largest Contentful Paint/ }).click();
+    const causes = page.getByRole("list", { name: "LCP에 영향을 준 항목 5개" });
+    await causes.getByRole("button", { name: /^LCP 분석/ }).click();
+    await expect(page.getByRole("columnheader", { name: "하위 파트" })).toBeVisible();
+
+    expect(await columnEdges(page, /성능 감점 내역/)).toEqual(before);
+    // 원인 목록이 화면 밖으로 넘치지 않는다
+    const box = await causes.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
   });
 }

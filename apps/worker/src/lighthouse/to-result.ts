@@ -1,6 +1,7 @@
 // Lighthouse Result(LHR)를 audit.result 메시지로 바꾼다.
 // LHR 원본은 성능 trace 등으로 커서, 요청한 카테고리에 속한 audit만 남겨 보낸다.
 // 남긴 audit의 details(위반 노드 selector·snippet 등)는 KWCAG 매핑과 리포트 화면에 쓴다.
+// 각 audit이 어느 성능 지표를 얼마나 줄이는지(metricSavings)도 남겨, 리포트에서 지표 행과 원인 audit을 잇는다.
 // 단, Lighthouse 리포트도 직접 보여 주지 않는 hidden 그룹(filmstrip·스크린샷·treemap·전체 요청 목록)의 details는
 // 측정당 수백 KB를 차지하므로 버린다.
 import type { Result } from "lighthouse";
@@ -27,6 +28,7 @@ export interface TrimmedLhr {
       | "numericValue"
       | "numericUnit"
       | "displayValue"
+      | "metricSavings"
       | "details"
     >
   >;
@@ -60,7 +62,7 @@ export function trimLhr(lhr: Result, categories: readonly Category[]): TrimmedLh
       const audit = lhr.audits[ref.id];
       if (audit) {
         const { id, title, description, score, scoreDisplayMode } = audit;
-        const { numericValue, numericUnit, displayValue } = audit;
+        const { numericValue, numericUnit, displayValue, metricSavings } = audit;
         const details =
           ref.group && DETAILS_DROPPED_GROUPS.has(ref.group) ? undefined : audit.details;
         trimmed.audits[ref.id] = {
@@ -72,6 +74,7 @@ export function trimLhr(lhr: Result, categories: readonly Category[]): TrimmedLh
           numericValue,
           numericUnit,
           displayValue,
+          metricSavings,
           details,
         };
       }

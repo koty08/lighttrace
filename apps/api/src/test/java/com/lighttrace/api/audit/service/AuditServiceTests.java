@@ -170,14 +170,35 @@ class AuditServiceTests {
 	void getLighthouseAuditReadsSingleAudit() {
 		given(auditRepository.existsById(JOB_ID)).willReturn(true);
 		given(auditLhrRepository.findLighthouseAudit(JOB_ID, "image-alt")).willReturn(Optional.of("""
-				{ "id": "image-alt", "title": "alt 없음", "details": { "type": "table",
-				  "headings": [{ "key": "node", "valueType": "node" }],
-				  "items": [{ "node": { "type": "node", "selector": "img" } }] } }
+				{ "audit": { "id": "image-alt", "title": "alt 없음", "details": { "type": "table",
+				    "headings": [{ "key": "node", "valueType": "node" }],
+				    "items": [{ "node": { "type": "node", "selector": "img" } }] } },
+				  "metricContext": null }
 				"""));
 
 		LighthouseAuditDetail detail = service.getLighthouseAudit(JOB_ID, "image-alt");
 
 		assertThat(detail.nodes()).extracting(LighthouseAuditDetail.Node::selector).containsExactly("img");
+		assertThat(detail.contributors()).isNull();
+	}
+
+	@Test
+	void getLighthouseAuditOfMetricReadsContributorsFromContext() {
+		given(auditRepository.existsById(JOB_ID)).willReturn(true);
+		given(auditLhrRepository.findLighthouseAudit(JOB_ID, "first-contentful-paint")).willReturn(Optional.of("""
+				{ "audit": { "id": "first-contentful-paint", "score": 0.26, "scoreDisplayMode": "numeric" },
+				  "metricContext": {
+				    "auditRefs": [{ "id": "first-contentful-paint", "group": "metrics", "acronym": "FCP" },
+				                  { "id": "render-blocking-insight", "group": "insights" }],
+				    "audits": { "render-blocking-insight": { "score": 0, "scoreDisplayMode": "metricSavings",
+				      "metricSavings": { "FCP": 1850 } } } } }
+				"""));
+
+		LighthouseAuditDetail detail = service.getLighthouseAudit(JOB_ID, "first-contentful-paint");
+
+		assertThat(detail.contributors().acronym()).isEqualTo("FCP");
+		assertThat(detail.contributors().audits()).extracting(LighthouseAuditDetail.Contributor::id)
+			.containsExactly("render-blocking-insight");
 	}
 
 	@Test

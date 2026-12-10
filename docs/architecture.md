@@ -180,7 +180,7 @@ exchange "audit.dlx" (direct, durable)
     - 고려한 선택지: api 서버에서 매번 문서를 받아 생성하는 방식은 서버(DB·RabbitMQ 포함)를 띄워야 하고 갱신을 잊기 쉽다. pre-commit 훅에서 생성하면 커밋마다 Spring을 띄워야 한다. springdoc Gradle 플러그인도 앱 전체를 띄운다
   - **TypeScript 해석**: Vite가 번들하므로 web만 `moduleResolution: Bundler`(확장자 없는 상대 import)를 쓴다. 나머지 패키지는 Node에서 바로 실행하므로 NodeNext를 유지한다
   - **테스트**: 단위·라우트 테스트는 Vitest + Testing Library(jsdom)로 실제 라우터와 loader를 거쳐 그리고 fetch만 바꾼다. E2E는 Playwright로 프로덕션 빌드를 띄우고 `page.route`로 api 응답을 고정한다. 화면·접근성 검사를 api·worker와 떼어 빠르게 돌리기 위해서고, 실제 측정 흐름 전체는 api의 `e2eTest`(4.8)가 맡는다. E2E는 브라우저 설치가 필요해 루트 `pnpm test`에 넣지 않았다
-  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사(WCAG 2.2 AA + best-practice)를 넣는다. ESLint에 jsx-a11y strict 규칙을 켠다. 한 글자 단축키(장부의 J/K)는 장부 안에 포커스가 있을 때만 동작한다(WCAG 2.1.4, axe로는 잡히지 않는다)
+  - **앱 자체의 접근성**: 접근성 측정 서비스이므로 앱이 먼저 기준을 지킨다. 컴포넌트 테스트는 역할 기반 쿼리를 쓰고, E2E에 axe 검사(WCAG 2.2 AA + best-practice)를 넣는다. ESLint에 jsx-a11y strict 규칙을 켠다. 한 글자 단축키(장부의 J/K)는 장부 행의 펼침 버튼에 포커스가 있을 때만 동작한다(WCAG 2.1.4, axe로는 잡히지 않는다). 펼친 상세 안에서 누른 글자도 잡지 않아, 원인 목록에서 J를 눌러 열어 둔 원인이 닫히는 일이 없다
   - **글꼴은 Pretendard를 직접 호스팅한다**: `pretendard` npm 패키지의 가변 글꼴 동적 서브셋 CSS를 번들에 넣는다(OFL 1.1). 한글 글꼴은 수 MB라 유니코드 범위별 조각(92개, 각 수십 KB)으로 나눈 서브셋을 써서 화면에 나온 글자의 조각만 받는다. CDN을 쓰지 않아 외부 요청과 가용성에 기대지 않는다
   - **결과 리포트의 화면 상태는 search params**: 카테고리 탭(`category`)과 펼친 audit(`open`)을 URL에 두어, 링크를 공유하면 같은 탭과 같은 행이 펼쳐진 채로 열린다 (`features/audit/model/search.ts`)
   - **측정 중·실패에도 완료 화면과 같은 장부 격자**: 탭과 열을 처음부터 그려 두어, 측정이 끝나면 칸만 채워지고 격자는 움직이지 않는다. 표는 `table-layout: fixed`라 행을 펼쳐도 열이 밀리지 않는다. 좁은 화면에서 줄이는 열도 `display: none`으로 빼지 않고 너비 0으로 접는다. 빼면 펼친 상세 행의 `colSpan`이 열 수보다 커져 열이 밀린다. 측정 중에는 리포트가 없으므로 탭은 api가 늘 요청하는 카테고리(`AuditService.CATEGORIES`)를 web 상수(`REQUESTED_CATEGORIES`)로 옮겨 그린다. 사용자가 카테고리를 고르게 되면 요청한 카테고리를 응답에 담고 이 상수를 없앤다. COMPLETED인데 리포트가 없으면(`audit.result` v1에서 SUCCESS의 `lhr`는 필수가 아니다) "리포트 내용 없음"과 다시 측정을 보여 준다
@@ -202,10 +202,12 @@ exchange "audit.dlx" (direct, durable)
     "audits": { "<audit id>": {                                             // auditRefs에 있는 것만
       "id", "title", "description", "score", "scoreDisplayMode",
       "numericValue", "numericUnit", "displayValue",                        // 지표 값 (예: LCP 2345.6 millisecond, "2.3 s")
+      "metricSavings",                                                      // 고치면 줄일 수 있는 지표 양 (예: { "FCP": 1850, "LCP": 0 })
       "details"                                                             // hidden 그룹 audit은 뺀다
     } }
   }
   ```
+- `metricSavings`는 지표 행과 그 지표를 늦춘 audit을 잇는 데 쓴다(4.10). Lighthouse 13은 지표의 auditRef에 `acronym`(FCP, LCP 등)만 두고 관련 audit 목록을 두지 않으므로, 각 audit의 `metricSavings` 키로 지표를 찾는다. 2026-12-11 이전에 저장한 측정에는 없다
 - performance의 `hidden` 그룹 audit(`screenshot-thumbnails`, `final-screenshot`, `script-treemap-data`, `network-requests`, `main-thread-tasks`, `metrics` 등)은 `details`를 버리고 audit 정보만 남긴다. Lighthouse 리포트도 표로 보여 주지 않는 원자료(filmstrip·스크린샷 base64, 전체 요청 목록)라 그대로 두면 잘린 LHR의 절반 이상을 차지한다. 지표 값은 지표 audit의 `numericValue`에 있어 `metrics` details 없이도 남는다
 - `disableFullPageScreenshot`으로 전체 페이지 스크린샷은 만들지 않는다
 - **크기** (performance + accessibility, 2026-12 측정): example.com 71KB, ko.wikipedia 142KB, github.com 150KB, naver.com 221KB. hidden 그룹 details를 버리기 전에는 326~609KB였다. 접근성만 재면 40KB 안팎이다. 남은 큰 항목은 insight 표(`image-delivery-insight`, `third-parties-insight` 등)와 위반 노드가 많은 접근성 audit이다
@@ -242,8 +244,15 @@ exchange "audit.dlx" (direct, durable)
     - 카테고리 점수가 null이면 맞출 합계가 없으므로 행마다 반올림만 하고 잔액은 비운다
 - **감점 없는 개선 제안**: weight가 0이고 통과하지 못한 audit(성능 insight·진단 등). hidden 그룹은 뺀다
 - **상세 분리**: 위반 요소는 audit당 100개를 넘기도 해서 목록 조회에 넣지 않고, 장부 행을 펼칠 때 audit 하나만 jsonb에서 꺼내 읽는다(`lhr -> 'audits' -> :id`)
-  - `nodes`: details 표 한 행에서 처음 나오는 요소 값(`type: node`)의 selector·snippet·explanation·nodeLabel. 감점 내역의 `nodeCount`도 이 수다
+  - `nodes`: details 표 한 행에서 처음 나오는 요소 값(`type: node`)의 selector·snippet·explanation·nodeLabel. `list` 안에 표와 나란히 놓인 요소 값(`lcp-breakdown-insight`의 LCP 요소)도 담는다. 감점 내역의 `nodeCount`도 이 수다
   - `tables`: 요소 열만 있는 표(접근성 audit)를 뺀 details 표. 칸은 값 종류(`type`)와 글자(`text`)·숫자(`number`)로 정규화한다. `list` 형식(insight)이면 안의 표를 모두 꺼낸다
+- **성능 지표의 원인 audit** (`contributors`): 성능 지표(metrics 그룹) audit의 상세에만 담고, 나머지는 null이다. 지표 행을 펼치면 "이 지표를 무엇이 늦췄나"를 보여 주기 위해서다
+  - 고르는 기준은 Lighthouse 리포트의 지표 필터와 같다: `metricSavings`에 그 지표의 `acronym` 키가 있고(값이 0이어도), 통과하지 않았고(informative는 통과/실패가 없어 넣는다), metrics·hidden 그룹이 아닌 audit
+  - 순서는 그 지표를 줄일 수 있는 양(`savings`)이 큰 순, 같으면 점수가 낮은 순이다. Lighthouse 리포트는 점수를 먼저 보지만, 이 목록은 그 지표 하나를 무엇이 늦췄는지 보여 주는 곳이라 양을 먼저 본다. 양이 0인 항목은 Lighthouse가 관련은 있다고 봤지만 양을 추정하지 않은 것이다(LCP 요소가 든 `lcp-breakdown-insight` 등)
+  - Speed Index는 어떤 audit의 `metricSavings`에도 키가 없어 목록이 늘 비어 있다
+  - `recorded`: 저장된 LHR에 `metricSavings`가 하나라도 있는지. worker가 이를 남기기 전에 잰 측정이면 false이고, 화면은 다시 측정을 권한다
+  - 원인을 고르려면 다른 audit의 `metricSavings`를 읽어야 한다. 이때도 LHR 전체를 애플리케이션으로 옮기지 않는다: 요청한 audit이 성능 지표일 때만 jsonb 쿼리가 성능 auditRefs와 audit마다 `details`·`description`을 뺀 요약을 함께 꺼낸다(`AuditLhrRepository.findLighthouseAudit`)
+  - 원인 audit을 펼친 상세는 web이 그 audit의 상세 조회로 따로 불러온다. 펼침은 화면 안의 상태라 URL의 `open`은 지표 행까지만 가리킨다
 - **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 번역 문구가 어색한 접근성 audit 제목은 5단계 KWCAG 매핑에서 직접 쓴 문구로 덮는다. axe가 만드는 `explanation`은 영어로 남을 수 있다
   - Lighthouse가 만드는 다른 문구도 한국어가 된다: 측정 실패 시 `runtimeError.message`(FAILED 결과의 `error.message`로 사용자에게 그대로 나간다), `runWarnings`, 카테고리·그룹 이름
 - **고려한 선택지**: 감점 계산을 web에서 LHR 원본으로 하는 방법은 LHR 전체(수백 KB)를 브라우저로 보내야 하고, 계산 규칙이 화면 코드에 묶인다
@@ -298,6 +307,7 @@ exchange "audit.dlx" (direct, durable)
      - 리포트 조회 확장: 카테고리별 감점 내역·개선 제안·성능 지표, Lighthouse 버전, audit별 위반 요소 상세 조회, Lighthouse 한국어 로케일 (4.10)
      - web 스캐폴딩: Vite + React + TanStack Router/Query + Tailwind, OpenAPI 타입 생성과 required·nullable 표시, Vitest·Playwright(axe) 테스트 구성 (4.6)
      - 결과 리포트 화면: 카테고리별 점수와 감점 장부(최대잔여법 반올림), 펼친 행의 위반 요소·details 표, 측정 중·실패·감점 없음 상태, J/K 이동, 상단 바의 측정 요청과 실패 시 다시 측정 (4.6, 4.10)
+     - 성능 지표 행의 원인: worker가 `metricSavings`를 남기고, 지표 상세에 그 지표를 늦춘 audit 목록과 LCP 요소를 담아 펼친 행 안에서 연다 (4.7, 4.10)
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
 7. 배포
