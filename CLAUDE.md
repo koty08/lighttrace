@@ -57,3 +57,4 @@ TypeScript는 ESM + `module: NodeNext` + `verbatimModuleSyntax`라서, 상대 �
 - 큐 메시지 형식을 바꿀 때는 `packages/schema`를 먼저 수정하고 메시지의 `version`을 올린다. 기존 `*.v1.schema.json`은 고치지 않고 `*.v2.schema.json`을 새로 만들며(`package.json` `exports`에도 추가), `examples/<메시지>/valid`·`invalid` 예시를 함께 추가한다
 - 측정 결과 저장은 `jobId` 기준으로 멱등 처리한다 (같은 메시지가 두 번 올 수 있음)
 - 설계를 바꾸는 결정을 하면 `docs/architecture.md`도 함께 수정한다
+- 코드를 바꾸는 작업을 끝내면 완료를 보고하기 전에 `peer-review` 스킬로 제3자 리뷰를 받는다 (`.claude/skills/peer-review/SKILL.md`). 문서만 바꾼 작업과 리뷰 지적을 반영한 수정은 건너뛰고, 지적 중 무엇을 고칠지는 사용자가 정한다
