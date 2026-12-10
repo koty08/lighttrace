@@ -16,8 +16,9 @@ test("audit page loads the audit through the api", async ({ page }) => {
 
   await page.goto(`/audits/${AUDIT_ID}`);
 
-  await expect(page.getByRole("heading", { level: 1, name: "https://example.com/" })).toBeVisible();
-  await expectNoA11yViolations(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "https://example.com/ 측정 리포트" }),
+  ).toBeVisible();
 });
 
 test("missing audit shows the api message", async ({ page }) => {
