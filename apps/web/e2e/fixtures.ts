@@ -7,6 +7,8 @@ import { COMPLETED_AUDIT } from "../src/test/data/reports";
 
 export {
   COMPLETED_AUDIT,
+  LCP_BREAKDOWN_DETAIL,
+  LCP_DETAIL,
   LINK_NAME_DETAIL,
   RENDER_BLOCKING_DETAIL,
 } from "../src/test/data/reports";
