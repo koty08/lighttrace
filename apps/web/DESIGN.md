@@ -100,6 +100,22 @@ components:
   button-outline-hover:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.paper}"
+  page-input:
+    backgroundColor: "{colors.paper-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    height: "48px"
+  page-submit:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.control}"
+    padding: "0 20px"
+    height: "48px"
+  example-tag:
+    textColor: "{colors.ink-muted}"
+    rounded: "{rounded.chip}"
+    padding: "1px 6px"
   button-ink:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.paper}"
@@ -170,7 +186,7 @@ LightTrace의 리포트는 은행 통장을 정리기에 넣었을 때 찍혀 �
 ### Neutral
 - **민트 지면** (`paper`): 페이지 바탕. 현재 탭 바탕도 지면과 같아 탭이 지면에 이어진다
 - **펼친 지면** (`paper-open`): 펼친 장부 행. 제목 행과 상세 행을 함께 칠한다
-- **밝은 지면** (`paper-raised`): 위반 요소 snippet 상자, 떠 있는 오류 메시지
+- **밝은 지면** (`paper-raised`): 위반 요소 snippet 상자, 떠 있는 오류 메시지, 측정 요청 화면의 큰 주소 입력칸
 - **남색 잉크** (`ink`): 본문, 잔액, 진한 괘선(열 머리 아래, 합계 행, 탭 테두리), 포커스 링
 - **흐린 잉크** (`ink-muted`): 측정 정보, 열 머리, 비활성 탭, 시작 행
 - **옅은 잉크** (`ink-soft`): 순번, 행 아래 보조 줄, 감점·통과 건수. 지면 위 12px에서 4.5:1을 지키는 가장 옅은 글자다
@@ -179,7 +195,7 @@ LightTrace의 리포트는 은행 통장을 정리기에 넣었을 때 찍혀 �
 - **선택 하늘색** (`selection`): 텍스트 선택 바탕. `::selection`에서만 쓴다
 
 ### 등급 색
-- `grade-good` 좋음(90–100), `grade-average` 보통(50–89), `grade-poor` 나쁨(0–49). 구간은 Lighthouse와 같고 `features/audit/model/grade.ts`가 정한다. 점수 칸의 등급 글자에만 쓴다
+- `grade-good` 좋음(90–100), `grade-average` 보통(50–89), `grade-poor` 나쁨(0–49). 구간은 Lighthouse와 같고 `src/features/audit/model/grade.ts`가 정한다. 등급 글자에만 쓰고, 화면 코드는 같은 파일의 `GRADE_COLOR`(등급 → 글자 색 토큰)로 가져다 쓴다
 
 ### Named Rules
 **The 잉크 세 가지 Rule.** 남색은 읽을 것, 적색은 빠진 점수, 청색은 조항과 링크. 이 세 의미 말고 새 강조색을 만들지 않는다.
@@ -225,7 +241,7 @@ LightTrace의 리포트는 은행 통장을 정리기에 넣었을 때 찍혀 �
 
 ## Elevation & Depth
 
-그림자 없는 평면이다. 깊이는 지면 색 세 단계로 낸다: 기본 `paper`, 펼친 행 `paper-open`(한 단계 어둡게), snippet 상자 `paper-raised`(한 단계 밝게). 예외는 상단 바 입력칸 아래에 떠서 다른 내용을 덮는 오류 메시지 하나로, `ink` 14% 농도(`color-mix`)의 옅은 그림자 `0 6px 16px`를 쓴다.
+그림자 없는 평면이다. 깊이는 지면 색 세 단계로 낸다: 기본 `paper`, 펼친 행 `paper-open`(한 단계 어둡게), snippet 상자와 측정 요청 화면의 큰 입력칸 `paper-raised`(한 단계 밝게). 예외는 상단 바 입력칸 아래에 떠서 다른 내용을 덮는 오류 메시지 하나로, `ink` 14% 농도(`color-mix`)의 옅은 그림자 `0 6px 16px`를 쓴다.
 
 ### Named Rules
 **The 지면 세 단계 Rule.** 카드나 그림자로 층을 만들지 않는다. 덮는 것이 아니면 그림자가 없다.
@@ -242,23 +258,26 @@ LightTrace의 리포트는 은행 통장을 정리기에 넣었을 때 찍혀 �
 도장처럼 단정하다. 높이가 정해진 작은 사각형이고 크기 변화나 그림자가 없다.
 - **Shape:** 4px 모서리
 - **측정하기 (상단 바):** `bar-ink` 바탕, `bar` 글자, 700, 34px. 누르는 중에는 "요청하는 중…"으로 바뀌고 흐려진다
+- **측정하기 (측정 요청 화면):** 큰 입력칸 오른쪽의 잉크 버튼. `ink` 바탕, `paper` 글자, 700 16px, 48px, 좌우 20px. hover에서 `ink` 85% 농도, 누르는 중에는 "요청하는 중…"과 60% 불투명도
 - **링크 복사 (테두리):** 1px `ink` 테두리, `ink` 글자, 34px. hover에서 `ink` 바탕과 `paper` 글자로 뒤집힌다. 결과는 버튼 왼쪽 상태 글자로 2.5초 알린다
 - **다시 측정 (잉크):** `ink` 바탕, `paper` 글자, 600 13px, 32px. 실패 행 안에서만 쓴다
 - **글자 버튼:** "더 보기", "전체 주소 보기"는 밑줄 글자이고 hover에서 밑줄이 빠진다
 
 ### Inputs / Fields
 - **Style:** 상단 바 위의 입력칸. `bar-deep` 바탕, 1px `bar-line` 테두리, `bar-ink` 글자, 4px, 34px, 넓은 화면 320px
+- **큰 입력칸 (측정 요청 화면):** `paper-raised` 바탕, 1px `ink` 테두리, `ink` 글자 16px, placeholder `ink-soft`, 4px, 48px, 좌우 14px. 이름표는 화면 제목("측정할 주소")의 label이 맡는다
 - **Focus:** 전역 포커스 링(2px 실선, 2px 띄움). 상단 바 위에서는 링 색이 `bar-ink`
-- **Error:** 입력칸 아래 오른쪽에 떠 있는 `paper-raised` 상자, 1px `debit` 테두리, `debit` 글자 13px
+- **Error:** 상단 바 입력칸은 아래 오른쪽에 떠 있는 `paper-raised` 상자, 1px `debit` 테두리, `debit` 글자 13px. 큰 입력칸은 떠 있는 상자 없이 입력칸 바로 아래 `debit` 글자 13px(`role="alert"`)를 두고, 입력칸 테두리를 `debit`으로 바꾼다(`aria-invalid`)
 
 ### Navigation
-- **상단 바:** 로고(18px 800), 있는 기능만 보이는 내비, 오른쪽 측정 요청. 현재 위치는 2px `bar-ink` 밑줄. 아직 없는 기능은 내비에 띄우지 않는다
+- **상단 바:** 로고(18px 800), 있는 기능만 보이는 내비, 오른쪽 측정 요청. 현재 위치는 2px `bar-ink` 밑줄. 아직 없는 기능은 내비에 띄우지 않는다. 오른쪽 측정 요청은 측정 요청 화면(`/`)에서만 숨긴다. 그 화면에 큰 입력칸이 있어 입력칸을 하나로 둔다. 나머지 화면에는 늘 있다
 - **카테고리 탭:** 장부 위 링크 탭. "접근성 감점 내역 5건"처럼 건수를 글자로 적는다. 현재 탭은 `ink` 테두리 상자와 700, 나머지는 `ink-muted`이고 hover에서 밑줄. 탭과 펼친 행은 search params라 링크로 같은 화면이 열린다
 - **건너뛰기 링크:** 포커스를 받으면 왼쪽 위에 `paper` 상자로 나타난다
 
 ### Chips
 - **코드 조각:** `ink` 7% 바탕, 2px, 좌우 4px, 0.88em 고정폭
 - **단축키 표시:** 1px `ink` 테두리, 2px, 11px. 합계 행 옆 "항목에서 J/K로 이동" 하나
+- **예시 표시:** 1px `rule` 테두리, 2px, 좌우 6px·위아래 1px, 12px 600 `ink-muted`. 실제 측정이 아닌 표본 데이터임을 알린다. 측정 요청 화면의 예시 장부 위에서 출처 줄(주소 · 측정 일시, 12px `ink-soft`) 앞에 붙는다
 
 ### 감점 장부 (Signature Component)
 시그니처다. 열은 순번 · 적요 · KWCAG(지금은 audit ID) · 위반 요소 · 감점 · 잔액. 성능 탭은 KWCAG·위반 요소 대신 측정값 열 하나다.

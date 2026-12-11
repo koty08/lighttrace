@@ -184,6 +184,8 @@ exchange "audit.dlx" (direct, durable)
   - **글꼴은 Pretendard를 직접 호스팅한다**: `pretendard` npm 패키지의 가변 글꼴 동적 서브셋 CSS를 번들에 넣는다(OFL 1.1). 한글 글꼴은 수 MB라 유니코드 범위별 조각(92개, 각 수십 KB)으로 나눈 서브셋을 써서 화면에 나온 글자의 조각만 받는다. CDN을 쓰지 않아 외부 요청과 가용성에 기대지 않는다
   - **결과 리포트의 화면 상태는 search params**: 카테고리 탭(`category`)과 펼친 audit(`open`)을 URL에 두어, 링크를 공유하면 같은 탭과 같은 행이 펼쳐진 채로 열린다 (`features/audit/model/search.ts`)
   - **측정 중·실패에도 완료 화면과 같은 장부 격자**: 탭과 열을 처음부터 그려 두어, 측정이 끝나면 칸만 채워지고 격자는 움직이지 않는다. 표는 `table-layout: fixed`라 행을 펼쳐도 열이 밀리지 않는다. 좁은 화면에서 줄이는 열도 `display: none`으로 빼지 않고 너비 0으로 접는다. 빼면 펼친 상세 행의 `colSpan`이 열 수보다 커져 열이 밀린다. 측정 중에는 리포트가 없으므로 탭은 api가 늘 요청하는 카테고리(`AuditService.CATEGORIES`)를 web 상수(`REQUESTED_CATEGORIES`)로 옮겨 그린다. 사용자가 카테고리를 고르게 되면 요청한 카테고리를 응답에 담고 이 상수를 없앤다. COMPLETED인데 리포트가 없으면(`audit.result` v1에서 SUCCESS의 `lhr`는 필수가 아니다) "리포트 내용 없음"과 다시 측정을 보여 준다
+  - **측정 요청 화면(`/`)은 입력과 예시 장부 두 단**: 왼쪽에 큰 주소 입력과 측정 방식, 오른쪽에 실제 측정 하나(www.naver.com 접근성 85점)의 감점 장부를 "예시"로 표시해 리포트를 읽는 법을 보여 준다(`features/audit/model/example.ts`). 상단 바의 주소 입력은 이 화면에서만 숨겨 입력칸을 하나로 둔다. 측정 카테고리는 고를 수 없다(api가 늘 접근성·성능을 요청)
+  - **최근 측정 기록은 아직 저장하지 않는다**: 표 컴포넌트(`RecentAudits`, 점수·실패·결과 확인 전·빈 상태, 지우기)만 만들고 화면에 띄우지 않는다. 브라우저 저장(localStorage)은 기기마다 따로 쌓이고 계정이 생기면 버려야 해서, 계정과 서버 목록이 생길 때 함께 붙인다. 공유 링크로 연 다른 사람의 측정은 기록에 넣지 않는다
 - 세부 규칙은 `apps/web/CLAUDE.md`
 
 ### 4.7 LHR은 요청한 카테고리의 audit만 저장
@@ -308,6 +310,9 @@ exchange "audit.dlx" (direct, durable)
      - web 스캐폴딩: Vite + React + TanStack Router/Query + Tailwind, OpenAPI 타입 생성과 required·nullable 표시, Vitest·Playwright(axe) 테스트 구성 (4.6)
      - 결과 리포트 화면: 카테고리별 점수와 감점 장부(최대잔여법 반올림), 펼친 행의 위반 요소·details 표, 측정 중·실패·감점 없음 상태, J/K 이동, 상단 바의 측정 요청과 실패 시 다시 측정 (4.6, 4.10)
      - 성능 지표 행의 원인: worker가 `metricSavings`를 남기고, 지표 상세에 그 지표를 늦춘 audit 목록과 LCP 요소를 담아 펼친 행 안에서 연다 (4.7, 4.10)
+     - 측정 요청 화면: 주소 입력과 예시 장부 두 단, 이 화면에서 상단 바 입력 숨김 (4.6)
+   - 다음 단계로 넘긴 것
+     - 최근 측정 기록: 표 컴포넌트만 만들었다. 계정과 서버 목록이 생기면 붙인다 (4.6)
 5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
 6. 정기 측정: 스케줄링, 점수 추이 화면
 7. 배포

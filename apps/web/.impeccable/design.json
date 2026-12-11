@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T13:56:36.652Z",
+  "generatedAt": "2026-12-11T04:32:52.000Z",
   "title": "Design System: LightTrace",
   "extensions": {
     "colorMeta": {
@@ -433,6 +433,22 @@
       "description": "상단 바 위의 측정 주소 입력. 깊은 청록 바탕, 청록 괘선.",
       "html": "<div class=\"ds-bar-strip\"><input class=\"ds-input-bar\" type=\"url\" placeholder=\"측정할 주소 (https://…)\" aria-label=\"측정할 주소\"></div>",
       "css": ".ds-bar-strip{background:var(--color-bar);padding:11px 16px;display:inline-block}.ds-input-bar{height:34px;width:320px;padding:0 12px;border:1px solid var(--color-bar-line);border-radius:4px;background:var(--color-bar-deep);color:var(--color-bar-ink);font:400 14px \"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-input-bar::placeholder{color:var(--color-bar-muted)}.ds-input-bar:focus-visible{outline:2px solid var(--color-bar-ink);outline-offset:2px}"
+    },
+    {
+      "name": "측정 요청 큰 주소 입력",
+      "kind": "input",
+      "refersTo": "page-input",
+      "description": "측정 요청 화면(/)의 48px 입력과 잉크 측정하기 버튼. 오류는 떠 있는 상자 없이 입력칸 바로 아래 적색 글자, 테두리도 적색.",
+      "html": "<form class=\"ds-page-form\"><div class=\"ds-page-row\"><input class=\"ds-input-page\" type=\"url\" placeholder=\"https://example.com\" aria-label=\"측정할 주소\" aria-invalid=\"true\" aria-describedby=\"ds-page-err\"><button class=\"ds-btn-page\" type=\"button\">측정하기</button></div><p class=\"ds-page-error\" id=\"ds-page-err\" role=\"alert\">측정할 주소를 입력하세요</p></form>",
+      "css": ".ds-page-form{width:380px;font-family:\"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-page-row{display:flex;gap:8px}.ds-input-page{flex:1;min-width:0;height:48px;padding:0 14px;border:1px solid var(--color-ink);border-radius:4px;background:var(--color-paper-raised);color:var(--color-ink);font:400 16px \"Pretendard Variable\",Pretendard,system-ui,sans-serif}.ds-input-page::placeholder{color:var(--color-ink-soft)}.ds-input-page[aria-invalid=\"true\"]{border-color:var(--color-debit)}.ds-input-page:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}.ds-btn-page{height:48px;padding:0 20px;border:0;border-radius:4px;background:var(--color-ink);color:var(--color-paper);font:700 16px/1 \"Pretendard Variable\",Pretendard,system-ui,sans-serif;cursor:pointer}.ds-btn-page:hover{background:color-mix(in srgb,var(--color-ink) 85%,transparent)}.ds-btn-page:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}.ds-btn-page:disabled{opacity:.6}.ds-page-error{margin:8px 0 0;font-size:13px;color:var(--color-debit)}"
+    },
+    {
+      "name": "예시 표시",
+      "kind": "chip",
+      "refersTo": "example-tag",
+      "description": "표본 데이터임을 알리는 작은 괘선 상자. 예시 장부 위 출처 줄 앞에 붙는다.",
+      "html": "<p class=\"ds-source\"><span class=\"ds-example-tag\">예시</span>www.naver.com 접근성 · 2026. 12. 10. 측정</p>",
+      "css": ".ds-source{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin:0;font:400 12px \"Pretendard Variable\",Pretendard,system-ui,sans-serif;color:var(--color-ink-soft)}.ds-example-tag{padding:1px 6px;border:1px solid var(--color-rule);border-radius:2px;font-weight:600;color:var(--color-ink-muted)}"
     },
     {
       "name": "상단 바",
