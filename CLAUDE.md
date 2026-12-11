@@ -22,7 +22,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 3단계(안정성)까지 끝났다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 스케줄링은 6단계다. web은 측정 요청 화면(`/`, 주소 입력과 예시 장부), 결과 리포트 화면(`/audits/$auditId`, 감점 장부, 성능 지표 행의 원인 audit 목록), 상단 바의 측정 요청 입력까지 됐다. 최근 측정 기록은 저장하지 않고 표 컴포넌트만 있다(계정·DB와 함께 붙인다). 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 4단계(프론트엔드)까지 끝났고 5단계(계정)를 하고 있다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit`·`user` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사, 보안)이 있고 `target`은 아직 없다. 로그인은 GitHub·Google OAuth와 PostgreSQL 세션이고(`docs/architecture.md` 4.11), `/api/v1/me`로 내 정보 조회·탈퇴를 한다. 측정 요청은 아직 로그인 없이도 되며, 로그인했으면 측정에 사용자를 기록한다. web에는 로그인 화면이 아직 없다(다음 PR). 스케줄링은 7단계다. web은 측정 요청 화면(`/`, 주소 입력과 예시 장부), 결과 리포트 화면(`/audits/$auditId`, 감점 장부, 성능 지표 행의 원인 audit 목록), 상단 바의 측정 요청 입력까지 됐다. 최근 측정 기록은 저장하지 않고 표 컴포넌트만 있다(계정·DB와 함께 붙인다). 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 
@@ -46,10 +46,12 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - OpenAPI 문서: `./gradlew test`의 `OpenApiSnapshotTests`가 `apps/api/openapi.json`을 갱신한다(Docker 불필요). `CI=true`면 갱신하지 않고, 다르면 실패한다. 응답 DTO를 바꾸면 `openapi.json`과 web의 `schema.d.ts`를 함께 커밋한다
   - Windows PowerShell에서는 `.\gradlew.bat`
 - worker 이미지 (루트에서): `docker build -f apps/worker/Dockerfile -t lighttrace-worker .` (빌드 컨텍스트는 레포 루트)
-- 로컬에서 흐름 직접 확인: `pnpm infra:up` → apps/api에서 `./gradlew bootRun` → `pnpm --filter @lighttrace/worker dev`(로컬 Chrome 사용, Node 22.19 이상) 또는 `docker run --network lighttrace_default -e AMQP_URL=amqp://lighttrace:lighttrace@rabbitmq:5672 lighttrace-worker` → `curl -X POST localhost:8080/api/v1/audits -H "Content-Type: application/json" -d '{"url":"https://example.com"}'` 후 응답의 `Location`을 GET. API 문서는 http://localhost:8080/swagger-ui.html
+- 로컬에서 흐름 직접 확인: `pnpm infra:up` → apps/api에서 `./gradlew bootRun` → `pnpm --filter @lighttrace/worker dev`(로컬 Chrome 사용, Node 22.19 이상) 또는 `docker run --network lighttrace_default -e AMQP_URL=amqp://lighttrace:lighttrace@rabbitmq:5672 lighttrace-worker` → 측정 요청 후 응답의 `Location`을 GET. API 문서는 http://localhost:8080/swagger-ui.html (Try it out이 CSRF 헤더를 붙인다)
+  - POST·DELETE에는 CSRF 토큰이 필요하다(쿠키 값을 헤더로): `curl -c lt.cookies localhost:8080/api/v1/auth/csrf` → `curl -b lt.cookies -H "X-XSRF-TOKEN: $(awk '/XSRF-TOKEN/{print $7}' lt.cookies)" -X POST localhost:8080/api/v1/audits -H "Content-Type: application/json" -d '{"url":"https://example.com"}'`
+  - 로그인은 GitHub·Google OAuth App 키를 `apps/api/.env`(`.env.example`을 복사, 커밋 안 됨)에 두고 web 개발 서버(5173)에서 한다. 등록 방법은 `docs/local-dev.md`. 키가 없어도 api는 뜨고 로그인만 안 된다
   - localhost·사설망 주소는 SSRF 검사로 막힌다. 내 컴퓨터의 사이트를 재려면 api에 `--lighttrace.url-policy.allowed-hosts=<호스트>`, worker에 `URL_ALLOWED_HOSTS=<호스트>`를 준다
 - web (루트에서 `pnpm --filter @lighttrace/web <명령>`, 또는 apps/web에서 `pnpm <명령>`)
-  - 개발 서버: `dev` (http://localhost:5173, `/api`는 8080의 api로 넘긴다)
+  - 개발 서버: `dev` (http://localhost:5173. `/api`와 OAuth 경로 `/oauth2`·`/login/oauth2`는 8080의 api로 넘긴다)
   - `test`(Vitest, 루트 `pnpm test`에 포함), `typecheck`, `lint`(루트 `pnpm lint`), `build`
   - E2E: `e2e` (Playwright + axe. 프로덕션 빌드를 띄우고 api 응답은 고정 데이터로 바꿔 api 없이 돈다. 처음 한 번 `pnpm --filter @lighttrace/web exec playwright install chromium`). 루트 `pnpm test`에는 포함되지 않는다
   - API 타입: `apps/api/openapi.json`(커밋된 OpenAPI 문서)에서 `src/shared/api/schema.d.ts`를 생성한다. `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 생성하므로 따로 돌릴 일은 거의 없다(`gen:api`). api 서버는 필요 없다

@@ -18,7 +18,7 @@
 
 ## 명령어 (apps/web에서 실행)
 
-- 개발 서버: `pnpm dev` (http://localhost:5173, `/api`는 http://localhost:8080 으로 프록시)
+- 개발 서버: `pnpm dev` (http://localhost:5173. `/api`·`/oauth2`·`/login/oauth2`는 Host를 바꾸지 않고 http://localhost:8080 으로 프록시, `dev-proxy.ts`)
 - 빌드: `pnpm build` (타입 검사 후 `vite build`)
 - 테스트: `pnpm test` (`vitest run`, watch 없이 1회 실행). 하나만: `pnpm exec vitest run -t "polls while"`
 - E2E: `pnpm e2e` (Playwright. 처음 한 번 `pnpm exec playwright install chromium`)

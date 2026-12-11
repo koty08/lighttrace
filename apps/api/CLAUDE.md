@@ -9,6 +9,7 @@
 - 빌드: Gradle (Kotlin DSL, `build.gradle.kts`)
 - DB: PostgreSQL + Spring Data JPA, 스키마는 Flyway로 관리
 - 메시징: Spring AMQP (RabbitMQ)
+- 인증: Spring Security OAuth2 Login(GitHub, Google), 세션은 Spring Session JDBC (docs/architecture.md 4.11)
 - API 문서: springdoc-openapi (Spring Boot 4 호환 버전)
 - 테스트: JUnit 5, Testcontainers (PostgreSQL, RabbitMQ)
 
@@ -33,9 +34,10 @@ com.lighttrace.api
 │   ├── repository/  Spring Data JPA 리포지토리
 │   └── messaging/   audit.request 발행, audit.result·audit.dlq 수신
 ├── target/        측정 대상 URL, 정기 측정 스케줄
-├── user/          사용자
+├── user/          사용자, 로그인(OAuth 사용자 → app_user), /api/v1/auth·/api/v1/me
 └── common/        에러 처리, URL 검증, 공통 설정
-    └── config/      AMQP(큐·exchange·DLX 선언), JPA, OpenAPI 설정
+    ├── config/      AMQP(큐·exchange·DLX 선언), JPA, OpenAPI 설정
+    └── security/    SecurityConfig(인가 규칙·CSRF·OAuth), 로그인 공급자, @CurrentUserId, 사용자 세션
 ```
 
 - 다른 도메인의 `repository`를 직접 호출하지 않는다. 필요하면 그 도메인의 `service`를 통한다
@@ -55,6 +57,15 @@ com.lighttrace.api
   - 파일을 쓰는 테스트는 `OpenApiSnapshotTests` 하나다. 전체 앱 문서와 같은지는 `OpenApiDocsTests`(integration)가 쓰지 않고 비교만 하며, 다르면 로컬에서도 실패한다. 실패하면 슬라이스(`@WebMvcTest`)에 뜨지 않는 springdoc 설정(새 컨트롤러, `@Bean OpenAPI` 등)이 있는지 보고 슬라이스에 `@Import`한다
   - `openapi.json`이 없으면 만들지 않고 실패한다(작업 디렉터리를 잘못 잡았을 때 엉뚱한 곳에 생기지 않게). 경로는 Gradle이 시스템 속성으로 넘긴다
 - `@Transactional`은 service 계층에만 붙인다
+
+## 인증 규칙
+
+- 인가 규칙은 `common/security/SecurityConfig` 한 곳에 둔다. 적지 않은 경로는 로그인이 필요하다. 공개할 엔드포인트를 만들면 거기에 `permitAll`로 적는다
+- 로그인한 사용자 ID는 컨트롤러 파라미터에 `@CurrentUserId long userId`(로그인 필요, 없으면 401) 또는 `@CurrentUserId @Nullable Long userId`(없으면 null)로 받는다. OpenAPI 문서에는 나오지 않는다. 다른 도메인에는 ID 값만 넘기고 user 엔티티를 넘기지 않는다
+- 세션 쿠키 속성(HttpOnly, SameSite, Max-Age)은 `SessionCookieConfig`의 customizer에서 정한다. `server.servlet.session.cookie.*`는 MockMvc 테스트에 적용되지 않아 쓰지 않는다
+- 세션 principal은 `LoginUser.principal(id, name)`로 만든 `DefaultOAuth2User`다(속성은 사용자 ID와 이름만). 세션은 JDK 직렬화로 DB에 저장되므로 세션에 넣는 객체를 우리 클래스로 바꾸면 기존 세션을 읽지 못한다
+- 미인증·CSRF 실패·거부는 보안 필터가 `GlobalExceptionHandler`로 넘겨 ProblemDetail(401·403)이 된다. 로그인 페이지로 리다이렉트하지 않는다
+- 로그인 공급자를 늘리면 `LoginProvider`에 추가한다(registration, 고유 ID·이름을 꺼내는 법). 키는 `lighttrace.auth.clients.<id>`이고, 키가 없는 공급자는 등록되지 않는다(`LoginClients`)
 
 ## DB 규칙
 
@@ -77,6 +88,9 @@ com.lighttrace.api
 - 정기 측정 스케줄(`@Scheduled`)에는 ShedLock을 붙여 여러 인스턴스에서 중복 실행되지 않게 한다
 - 큐·DB 연동 코드는 Testcontainers(`@ServiceConnection`)로 통합 테스트를 작성하고 클래스에 `@Tag("integration")`을 붙인다. 공용 컨테이너 설정은 `TestcontainersConfiguration`을 `@Import`한다. 태그가 없으면 `test` 태스크와 Stop 훅에서 Docker를 찾다가 실패한다. service 로직은 단위 테스트로 검증한다
 - 실제 worker 컨테이너가 필요한 테스트는 `@Tag("e2e")`를 붙인다 (`AuditFlowE2ETests` 참고)
+- `@WebMvcTest` 슬라이스에는 `@WebSecuritySlice`를 붙인다. 슬라이스는 `SecurityConfig`를 스스로 찾지 않아, 빼면 Spring Boot 기본 보안(모든 요청 인증, 폼 로그인)으로 돈다
+- 로그인한 요청은 `.with(TestLogins.loginAs(userId))`, POST·DELETE는 `.with(csrf())`를 붙인다(spring-security-test). 실제 OAuth 흐름은 테스트하지 않는다
+- spring-security-test의 `csrf()`는 컨텍스트에 공유된 CsrfFilter의 저장소를 세션 기반 테스트 저장소로 바꿔 끼운다. 그 뒤로 같은 컨텍스트의 모든 요청이 세션을 만들므로, 세션이 생기지 않는지 보는 테스트는 컨텍스트를 나누고 `csrf()` 대신 쿠키 값을 헤더로 보낸다 (`AnonymousRequestTests`)
 - 큐 메시지를 다루는 테스트는 `MessageSchemas.assertValid`로 `packages/schema`의 스키마에 맞는지 확인한다
 - 소비자가 ack 없이 죽는 상황은 `CachingConnectionFactory.getRabbitConnectionFactory().newConnection()`으로 연 연결을 닫아 흉내 낸다. Spring 캐시 채널은 `close()`해도 실제로 닫히지 않아 메시지가 큐로 돌아가지 않는다
 - `JdbcTemplate` SQL에서 jsonb의 `?` 연산자는 JDBC 파라미터 자리로 해석된다. `-> 'key' is null` 같은 식으로 바꿔 쓴다
