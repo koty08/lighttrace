@@ -11,6 +11,48 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 });
 
+/** api가 내려 주는 CSRF 쿠키와, 상태를 바꾸는 요청에 그 값을 담아 보내는 헤더 (api의 SecurityConfig) */
+export const CSRF_COOKIE = "XSRF-TOKEN";
+export const CSRF_HEADER = "X-XSRF-TOKEN";
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+api.use({
+  async onRequest({ request }) {
+    if (SAFE_METHODS.has(request.method)) {
+      return request;
+    }
+    const token = await csrfToken();
+    if (token) {
+      request.headers.set(CSRF_HEADER, token);
+    }
+    return request;
+  },
+});
+
+/**
+ * CSRF 쿠키 값. 아직 없으면(api를 부르지 않는 첫 화면에서 바로 측정을 요청한 경우) 받아 온다.
+ * 받지 못해도 요청은 보내고, api가 403으로 답하면 그 메시지를 보여 준다
+ */
+async function csrfToken(): Promise<string | undefined> {
+  const existing = readCookie(CSRF_COOKIE);
+  if (existing) {
+    return existing;
+  }
+  try {
+    await api.GET("/api/v1/auth/csrf");
+  } catch {
+    return undefined;
+  }
+  return readCookie(CSRF_COOKIE);
+}
+
+function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`;
+  const found = document.cookie.split("; ").find((cookie) => cookie.startsWith(prefix));
+  return found === undefined ? undefined : decodeURIComponent(found.slice(prefix.length));
+}
+
 /** api가 ProblemDetail(RFC 9457)로 돌려준 에러. 화면에는 message(= detail)를 보여 준다 */
 export class ApiError extends Error {
   readonly status: number;

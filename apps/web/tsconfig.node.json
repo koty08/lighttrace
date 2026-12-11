@@ -6,7 +6,9 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
+    // 설정 파일의 상대 import에 .ts를 붙인다. Vite의 native 설정 로더는 확장자 없는 import를 지원하지 않는다
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e"]
+  "include": ["vite.config.ts", "dev-proxy.ts", "dev-proxy.test.ts", "playwright.config.ts", "e2e"]
 }

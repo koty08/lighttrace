@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { devProxy } from "./dev-proxy.ts";
 
 export default defineConfig({
   plugins: [
@@ -16,13 +17,13 @@ export default defineConfig({
     tailwindcss(),
   ],
   server: {
-    // 개발 중에는 api(Spring Boot, 8080)로 넘긴다. 배포 환경의 연결 방식은 7단계에서 정한다
-    proxy: { "/api": "http://localhost:8080" },
+    // /api, /oauth2, /login/oauth2를 Host를 바꾸지 않고 8080의 api로 넘긴다 (dev-proxy.ts)
+    proxy: devProxy,
   },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "dev-proxy.test.ts"],
     // 날짜 표시는 브라우저 시간대를 따른다. 테스트는 E2E(playwright.config.ts)와 같은 시간대로 고정한다
     env: { TZ: "Asia/Seoul" },
   },
