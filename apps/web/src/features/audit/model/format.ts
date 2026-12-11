@@ -91,6 +91,20 @@ const METRIC_ABBREVIATIONS: Record<string, string> = {
   "speed-index": "SI",
 };
 
+/**
+ * audit을 고치면 지표를 얼마나 줄일 수 있는지(api `contributors.audits[].savings`). CLS는 이동 점수, 나머지는 밀리초다.
+ * 0 이하면 Lighthouse가 관련은 있다고 봤지만 양을 추정하지 않은 것이라 null
+ */
+export function formatSavings(acronym: string, savings: number): string | null {
+  if (savings <= 0) {
+    return null;
+  }
+  if (acronym === "CLS") {
+    return `${savings.toLocaleString("ko-KR", { maximumFractionDigits: 3 })} 감소 가능`;
+  }
+  return `${Math.round(savings).toLocaleString("ko-KR")}밀리초 단축 가능`;
+}
+
 /** 성능 지표의 약칭(FCP, LCP 등). 모르는 지표면 null */
 export function metricAbbreviation(id: string): string | null {
   return METRIC_ABBREVIATIONS[id] ?? null;

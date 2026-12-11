@@ -4,7 +4,7 @@ import { AUDIT_ID, expectNoA11yViolations, mockApi, pendingAudit } from "./fixtu
 test("home page has no accessibility violations", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { level: 1, name: "LightTrace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "측정할 주소" })).toBeVisible();
   await expect(page).toHaveTitle("LightTrace");
   await expectNoA11yViolations(page);
 });

@@ -1,5 +1,7 @@
 // 실제 측정(www.naver.com, 2026-12-10, Lighthouse 13.7.0)에서 가져온 리포트 테스트 데이터.
-// 개선 제안은 3건, 위반 요소는 12개로 줄였다. 단위 테스트(src/test/fixtures.ts)와 E2E(e2e/fixtures.ts)가 함께 쓴다
+// 개선 제안은 3건, 위반 요소는 12개로 줄였다. 단위 테스트(src/test/fixtures.ts)와 E2E(e2e/fixtures.ts)가 함께 쓴다.
+// 성능 지표의 원인 목록(contributors)과 LCP 분석은 같은 페이지의 2026-12-11 측정에서 가져왔다
+// (12-10 측정은 worker가 metricSavings를 저장하기 전이라 원인 정보가 없다). 원인 목록은 5개로 줄였다
 import type { components } from "../../shared/api/schema";
 
 type Audit = components["schemas"]["AuditResponse"];
@@ -306,6 +308,7 @@ export const LINK_NAME_DETAIL: LighthouseAudit = {
     },
   ],
   tables: [],
+  contributors: null,
 };
 
 export const RENDER_BLOCKING_DETAIL: LighthouseAudit = {
@@ -408,4 +411,123 @@ export const RENDER_BLOCKING_DETAIL: LighthouseAudit = {
       ],
     },
   ],
+  contributors: null,
+};
+
+export const LCP_DETAIL: LighthouseAudit = {
+  id: "largest-contentful-paint",
+  title: "Largest Contentful Paint",
+  description:
+    "최대 콘텐츠 렌더링 시간은 최대 텍스트 또는 이미지가 표시되는 시간을 나타냅니다. [최대 콘텐츠 렌더링 시간 측정항목 자세히 알아보기](https://developer.chrome.com/docs/lighthouse/performance/lighthouse-largest-contentful-paint/)",
+  score: 0,
+  scoreDisplayMode: "numeric",
+  displayValue: "12.3 초",
+  nodes: [],
+  tables: [],
+  contributors: {
+    acronym: "LCP",
+    recorded: true,
+    audits: [
+      {
+        id: "image-delivery-insight",
+        title: "이미지 전송 개선",
+        score: 0,
+        scoreDisplayMode: "metricSavings",
+        savings: 8650,
+        displayValue: "예상 절감 용량: 4,026KiB",
+      },
+      {
+        id: "unused-css-rules",
+        title: "사용하지 않는 CSS 줄이기",
+        score: 0,
+        scoreDisplayMode: "metricSavings",
+        savings: 650,
+        displayValue: "예상 절감 용량: 139KiB",
+      },
+      {
+        id: "legacy-javascript-insight",
+        title: "레거시 JavaScript",
+        score: 0,
+        scoreDisplayMode: "metricSavings",
+        savings: 150,
+        displayValue: "예상 절감 용량: 151KiB",
+      },
+      {
+        id: "render-blocking-insight",
+        title: "렌더링 차단 요청",
+        score: 0,
+        scoreDisplayMode: "metricSavings",
+        savings: 0,
+        displayValue: "예상 절감 시간: 1,860밀리초",
+      },
+      {
+        id: "lcp-breakdown-insight",
+        title: "LCP 분석",
+        score: 1,
+        scoreDisplayMode: "informative",
+        savings: 0,
+        displayValue: null,
+      },
+    ],
+  },
+};
+
+export const SPEED_INDEX_DETAIL: LighthouseAudit = {
+  id: "speed-index",
+  title: "Speed Index",
+  description:
+    "Speed Index는 페이지 콘텐츠가 얼마나 빨리 표시되는지 보여줍니다. [Speed Index 측정항목에 관해 자세히 알아보기](https://developer.chrome.com/docs/lighthouse/performance/speed-index/)",
+  score: 0.29,
+  scoreDisplayMode: "numeric",
+  displayValue: "7.3 초",
+  nodes: [],
+  tables: [],
+  // Lighthouse는 Speed Index에 metricSavings 키를 두지 않는다
+  contributors: { acronym: "SI", recorded: true, audits: [] },
+};
+
+export const LCP_BREAKDOWN_DETAIL: LighthouseAudit = {
+  id: "lcp-breakdown-insight",
+  title: "LCP 분석",
+  description:
+    "각 [하위 파트에는 해당 파트에 맞는 개선 전략이 있습니다](https://developer.chrome.com/docs/performance/insights/lcp-breakdown). 이상적으로는 대부분의 LCP 시간이 지연이 아닌 리소스 로드에 소요되어야 합니다.",
+  score: 1,
+  scoreDisplayMode: "informative",
+  displayValue: null,
+  nodes: [
+    {
+      selector: "div.sch_logo_bg > a.sb_top_area > picture.sb_img_wrap > img.sb_img",
+      snippet:
+        '<img src="https://mml.pstatic.net/www/mobile/edit/20261210_1095/upload_1796900297048…" srcset="https://mml.pstatic.net/www/mobile/edit/20261210_1095/upload_1796900297048…" width="568" alt="국제 산의 날_블루" class="sb_img">',
+      explanation: null,
+      nodeLabel: "국제 산의 날_블루",
+    },
+  ],
+  tables: [
+    {
+      headings: [
+        { key: "label", label: "하위 파트", valueType: "text" },
+        { key: "duration", label: "시간", valueType: "ms" },
+      ],
+      rows: [
+        [
+          { type: "text", text: "첫 바이트까지의 시간", number: null },
+          { type: "ms", text: null, number: 142.8290000152588 },
+        ],
+        [
+          { type: "text", text: "리소스 로드 지연", number: null },
+          { type: "ms", text: null, number: 50.38999998474121 },
+        ],
+        [
+          { type: "text", text: "리소스 로드 시간", number: null },
+          { type: "ms", text: null, number: 413.53 },
+        ],
+        [
+          { type: "text", text: "요소 렌더링 지연", number: null },
+          { type: "ms", text: null, number: 337.276 },
+        ],
+      ],
+    },
+  ],
+  contributors: null,
 };

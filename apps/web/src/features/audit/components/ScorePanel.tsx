@@ -1,14 +1,7 @@
 import type { Audit } from "../api/queries";
 import { categoryName } from "../model/format";
-import { GRADE_LABEL, gradeOf } from "../model/grade";
-import type { Grade } from "../model/grade";
+import { GRADE_COLOR, GRADE_LABEL, gradeOf } from "../model/grade";
 import { toPoints } from "../model/ledger";
-
-const GRADE_COLOR: Record<Grade, string> = {
-  good: "text-grade-good",
-  average: "text-grade-average",
-  poor: "text-grade-poor",
-};
 
 /** 왼쪽 칸: 카테고리별 점수를 잔액처럼. 점수가 크게 보이는 곳은 여기 한 곳이다 */
 export function ScorePanel({ audit }: { audit: Audit }) {

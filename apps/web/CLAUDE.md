@@ -58,7 +58,7 @@ src/
 ## 화면 디자인
 
 - 시각 규칙(색 토큰, 글꼴, 괘선, 장부 표, 동작)은 `DESIGN.md`(`.impeccable/design.json`)에 있다. 색은 `src/styles.css`의 `@theme` 토큰만 쓰고 값을 직접 쓰지 않는다
-- 화면별 방향과 결정은 `.impeccable/surfaces/`의 브리프에 있다 (결과 리포트: `src-routes-audits-auditid-tsx.md`)
+- 화면별 방향과 결정은 `.impeccable/surfaces/`의 브리프에 있다 (결과 리포트: `src-routes-audits-auditid-tsx.md`, 측정 요청: `src-routes-index-tsx.md`)
 - 점수 등급은 Lighthouse와 같다(0–49 나쁨, 50–89 보통, 90–100 좋음, `features/audit/model/grade.ts`). 등급 색 옆에는 항상 등급 글자를 둔다
 
 ## 상태 관리 규칙

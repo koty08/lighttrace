@@ -22,7 +22,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 3단계(안정성)까지 끝났다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 스케줄링은 6단계다. web은 결과 리포트 화면(`/audits/$auditId`, 감점 장부)과 상단 바의 측정 요청 입력까지 됐고, 측정 요청 화면(`/`)은 아직 자리만 있다. 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 3단계(안정성)까지 끝났다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사)만 있고 `target`·`user`는 아직 없다. 스케줄링은 6단계다. web은 측정 요청 화면(`/`, 주소 입력과 예시 장부), 결과 리포트 화면(`/audits/$auditId`, 감점 장부, 성능 지표 행의 원인 audit 목록), 상단 바의 측정 요청 입력까지 됐다. 최근 측정 기록은 저장하지 않고 표 컴포넌트만 있다(계정·DB와 함께 붙인다). 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 

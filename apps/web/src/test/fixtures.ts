@@ -1,7 +1,14 @@
 import type { Audit } from "../features/audit";
 import { COMPLETED_AUDIT } from "./data/reports";
 
-export { COMPLETED_AUDIT, LINK_NAME_DETAIL, RENDER_BLOCKING_DETAIL } from "./data/reports";
+export {
+  COMPLETED_AUDIT,
+  LCP_BREAKDOWN_DETAIL,
+  LCP_DETAIL,
+  LINK_NAME_DETAIL,
+  RENDER_BLOCKING_DETAIL,
+  SPEED_INDEX_DETAIL,
+} from "./data/reports";
 
 export const AUDIT_ID = COMPLETED_AUDIT.id;
 

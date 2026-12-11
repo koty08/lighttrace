@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import type { RouterContext } from "../app/router";
 import { AuditUrlForm } from "../features/audit";
@@ -34,8 +34,12 @@ function RootLayout() {
   );
 }
 
-/** 짙은 청록 상단 바: 로고, 내비(있는 기능만), 측정 요청 */
+/** 짙은 청록 상단 바: 로고, 내비(있는 기능만), 측정 요청. 측정 요청 화면은 본문에 큰 입력칸이 있어 바의 입력칸을 뺀다 */
 function AppBar() {
+  // 이동이 끝난 화면(resolvedLocation) 기준. location은 이동을 시작할 때 바뀌어, 새 화면 청크를 받는 동안 입력칸이 둘이거나 없어 보인다
+  const onRequestPage = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname === "/",
+  });
   return (
     <header className="bg-bar text-bar-ink">
       <div className="flex min-h-14 flex-wrap items-center gap-x-10 gap-y-2.5 px-4 py-2.5 sm:flex-nowrap sm:px-8 sm:py-0">
@@ -69,9 +73,11 @@ function AppBar() {
             </li>
           </ul>
         </nav>
-        <div className="w-full sm:ml-auto sm:w-auto">
-          <AuditUrlForm />
-        </div>
+        {!onRequestPage && (
+          <div className="w-full sm:ml-auto sm:w-auto">
+            <AuditUrlForm />
+          </div>
+        )}
       </div>
     </header>
   );

@@ -2,8 +2,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Audit } from "../api/queries";
-import { ApiError } from "../../../shared/api/client";
-import { useCreateAudit } from "../api/mutations";
 import { describeFailure } from "../model/failure";
 import {
   REQUESTED_CATEGORIES,
@@ -15,12 +13,11 @@ import { buildLedger, formatTenths } from "../model/ledger";
 import type { Category, LedgerEntry } from "../model/ledger";
 import type { ReportSearch } from "../model/search";
 import { AuditDetail } from "./AuditDetail";
+import { Chevron } from "./Chevron";
 import { InlineText } from "./InlineText";
+import { Folded, cell, foldMd, foldSm, head, numeric } from "./ledgerParts";
+import { Remeasure } from "./Remeasure";
 import { useNow } from "./useNow";
-
-const numeric = "text-right whitespace-nowrap";
-const cell = "border-b border-rule-soft px-2 py-[11px] align-baseline sm:px-3";
-const head = "border-b border-ink px-2 py-2.5 text-left text-xs font-medium text-ink-muted sm:px-3";
 
 interface LedgerProps {
   audit: Audit;
@@ -153,18 +150,6 @@ function columnCount(variant: Variant): number {
 /** 측정이 끝나 장부가 찍힐 때 행마다 잉크 자국이 지나간다 (styles.css `.ledger-stamp`). 펼친 상세 행에는 붙이지 않는다 */
 const stamp = "ledger-stamp";
 
-/*
- * 좁은 화면에서 접는 열(순번, audit ID, 위반 요소·측정값). display:none으로 빼면 펼친 상세 행의 colSpan이
- * 실제 열 수보다 커져 열이 밀린다. 그래서 열은 늘 두고 너비와 좌우 여백만 0으로 접으며,
- * 칸의 내용은 Folded로 감싸 접혔을 때 화면 읽기 프로그램에만 남긴다(표 구조가 화면 너비와 관계없이 같다)
- */
-const foldSm = "max-sm:w-0 max-sm:px-0!";
-const foldMd = "max-md:w-0 max-md:px-0!";
-
-function Folded({ below, children }: { below: "sm" | "md"; children: ReactNode }) {
-  return <span className={below === "sm" ? "max-sm:sr-only" : "max-md:sr-only"}>{children}</span>;
-}
-
 /**
  * 장부 표. 열 너비를 머리글에서 정하고 table-layout: fixed로 고정해, 행을 펼치거나 측정이 끝나 칸이 채워져도
  * 열이 움직이거나 제목 줄바꿈이 바뀌지 않는다
@@ -282,8 +267,9 @@ function CompletedLedger({
     });
   }
 
-  // J/K로 다음·이전 감점 항목을 펼친다. 장부 안(행 버튼 등)에 포커스가 있을 때만 동작해,
-  // 다른 곳에서 누른 글자나 음성 입력이 단축키로 잡히지 않게 한다 (WCAG 2.1.4). 조합 키는 무시한다
+  // J/K로 다음·이전 감점 항목을 펼친다. 장부 행의 펼침 버튼에 포커스가 있을 때만 동작해,
+  // 다른 곳(펼친 상세 안 포함)에서 누른 글자나 음성 입력이 단축키로 잡히지 않게 한다 (WCAG 2.1.4).
+  // 펼친 상세 안의 원인 목록에서 누른 J가 행을 닫아 열어 둔 원인을 잃지 않게 하는 것이기도 하다. 조합 키는 무시한다
   useEffect(() => {
     const element = table.current;
     function onKeyDown(event: KeyboardEvent) {
@@ -293,7 +279,8 @@ function CompletedLedger({
         event.ctrlKey ||
         event.metaKey ||
         ids.length === 0 ||
-        (event.code !== "KeyJ" && event.code !== "KeyK")
+        (event.code !== "KeyJ" && event.code !== "KeyK") ||
+        ![...buttons.current.values()].some((button) => button === event.target)
       ) {
         return;
       }
@@ -323,7 +310,7 @@ function CompletedLedger({
       {ledger.entries.map((entry, index) => (
         <EntryRows
           key={entry.deduction.id}
-          auditId={audit.id}
+          audit={audit}
           entry={entry}
           index={index}
           variant={variant}
@@ -409,7 +396,7 @@ function CompletedLedger({
 }
 
 function EntryRows({
-  auditId,
+  audit,
   entry,
   index,
   variant,
@@ -419,7 +406,7 @@ function EntryRows({
   onToggle,
   buttonRef,
 }: {
-  auditId: string;
+  audit: Audit;
   entry: LedgerEntry;
   index: number;
   variant: Variant;
@@ -497,7 +484,11 @@ function EntryRows({
         <tr id={detailId} className="bg-paper-open">
           <td className={`border-b border-rule-soft ${foldSm}`} />
           <td className="border-b border-rule-soft px-2 pt-1 pb-5 sm:px-3" colSpan={columns - 1}>
-            <AuditDetail auditId={auditId} lighthouseAuditId={deduction.id} />
+            <AuditDetail
+              audit={audit}
+              lighthouseAuditId={deduction.id}
+              kind={variant === "accessibility" ? "accessibility" : "performance"}
+            />
           </td>
         </tr>
       )}
@@ -569,29 +560,6 @@ function EmptyRows({ audit, variant }: { audit: Audit; variant: Variant }) {
   );
 }
 
-/** 같은 주소를 다시 측정하고 새 리포트로 옮긴다. 서버가 주소를 거부하면 그 이유(필드 오류)를 보여 준다 */
-function Remeasure({ url }: { url: string }) {
-  const createAudit = useCreateAudit();
-  const error = createAudit.error;
-  return (
-    <>
-      <button
-        type="button"
-        disabled={createAudit.isPending}
-        onClick={() => createAudit.mutate(url)}
-        className="mt-3 block h-8 rounded-[4px] bg-ink px-3.5 text-[13px] font-semibold text-paper hover:bg-ink/85 disabled:opacity-60"
-      >
-        {createAudit.isPending ? "요청하는 중…" : "다시 측정"}
-      </button>
-      {error && (
-        <span role="alert" className="mt-2 block text-xs text-debit">
-          {error instanceof ApiError ? (error.fieldErrors.url ?? error.message) : error.message}
-        </span>
-      )}
-    </>
-  );
-}
-
 function Suggestions({
   audit,
   category,
@@ -646,7 +614,13 @@ function Suggestions({
                   })
                 }
               >
-                <AuditDetail auditId={audit.id} lighthouseAuditId={suggestion.id} />
+                <AuditDetail
+                  audit={audit}
+                  lighthouseAuditId={suggestion.id}
+                  kind={
+                    variantOf(category.id) === "accessibility" ? "accessibility" : "performance"
+                  }
+                />
               </SuggestionRows>
             );
           })}
@@ -698,25 +672,6 @@ function SuggestionRows({
         </tr>
       )}
     </>
-  );
-}
-
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 12 12"
-      className={`size-3 shrink-0 translate-y-px text-ink-muted transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
-    >
-      <path
-        d="M4 2.5 7.5 6 4 9.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 

@@ -62,6 +62,30 @@ class AuditApiIntegrationTests {
 			}
 			""";
 
+	/** 성능 지표와 원인 audit. 원인 audit을 고르는 jsonb 쿼리를 실제 PostgreSQL에서 확인한다 */
+	private static final String PERFORMANCE_LHR = """
+			{
+			  "lighthouseVersion": "13.7.0",
+			  "categories": { "performance": { "id": "performance", "title": "성능", "score": 0.3,
+			    "auditRefs": [
+			      { "id": "first-contentful-paint", "weight": 10, "group": "metrics", "acronym": "FCP" },
+			      { "id": "render-blocking-insight", "weight": 0, "group": "insights" },
+			      { "id": "lcp-breakdown-insight", "weight": 0, "group": "insights" }] } },
+			  "audits": {
+			    "first-contentful-paint": { "id": "first-contentful-paint", "title": "FCP", "score": 0.3,
+			      "scoreDisplayMode": "numeric", "numericValue": 3100, "displayValue": "3.1초" },
+			    "render-blocking-insight": { "id": "render-blocking-insight", "title": "렌더링 차단 요청", "score": 0,
+			      "scoreDisplayMode": "metricSavings", "metricSavings": { "FCP": 1850, "LCP": 0 },
+			      "details": { "type": "table", "headings": [{ "key": "url", "valueType": "url", "label": "URL" }],
+			        "items": [{ "url": "https://example.com/a.css" }] } },
+			    "lcp-breakdown-insight": { "id": "lcp-breakdown-insight", "title": "LCP 분석", "score": 1,
+			      "scoreDisplayMode": "informative", "metricSavings": { "LCP": 0 },
+			      "details": { "type": "list", "items": [
+			        { "type": "node", "selector": "img.hero", "snippet": "<img class=\\"hero\\">" }] } }
+			  }
+			}
+			""";
+
 	@Autowired
 	private MockMvcTester mvc;
 
@@ -258,6 +282,34 @@ class AuditApiIntegrationTests {
 		assertThat(mvc.get()
 			.uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", "01JF3K8Z5Q9X7V2M4N6P8R0T1W", "image-alt"))
 			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void metricDetailListsContributorsFromStoredLhr() {
+		String id = createAudit();
+		publishResult(successResult(id, 0.3, PERFORMANCE_LHR));
+		awaitCompleted(id);
+
+		var metric = mvc.get()
+			.uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "first-contentful-paint")
+			.exchange();
+
+		assertThat(metric).hasStatusOk();
+		JsonNode contributors = json(metric.getResponse().getContentAsByteArray()).path("contributors");
+		assertThat(contributors.path("acronym").asString()).isEqualTo("FCP");
+		assertThat(contributors.path("recorded").asBoolean()).isTrue();
+		// LCP에만 걸린 lcp-breakdown-insight는 FCP의 원인이 아니다
+		assertThat(contributors.path("audits")).hasSize(1);
+		assertThat(contributors.path("audits").path(0).path("id").asString()).isEqualTo("render-blocking-insight");
+		assertThat(contributors.path("audits").path(0).path("savings").asDouble()).isEqualTo(1850);
+
+		// 지표가 아닌 audit은 원인 목록이 없고, list 안에 표 없이 놓인 요소도 nodes에 담긴다
+		var breakdown = mvc.get()
+			.uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", id, "lcp-breakdown-insight")
+			.exchange();
+		JsonNode detail = json(breakdown.getResponse().getContentAsByteArray());
+		assertThat(detail.path("contributors").isNull()).isTrue();
+		assertThat(detail.path("nodes").path(0).path("selector").asString()).isEqualTo("img.hero");
 	}
 
 	@Test
