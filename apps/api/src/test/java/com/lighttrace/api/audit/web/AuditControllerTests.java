@@ -3,6 +3,7 @@ package com.lighttrace.api.audit.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.service.AuditDetail;
@@ -18,6 +19,8 @@ import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Table;
 import com.lighttrace.api.audit.service.LighthouseAuditNotFoundException;
+import com.lighttrace.api.common.security.TestLogins;
+import com.lighttrace.api.common.security.WebSecuritySlice;
 import com.lighttrace.api.common.url.HostResolver;
 import com.lighttrace.api.common.url.UrlPolicyConfig;
 import java.net.InetAddress;
@@ -37,6 +40,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 @WebMvcTest(AuditController.class)
 @Import(UrlPolicyConfig.class)
+@WebSecuritySlice
 class AuditControllerTests {
 
 	private static final String JOB_ID = "01JF3K8Z5Q9X7V2M4N6P8R0T1W";
@@ -57,11 +61,12 @@ class AuditControllerTests {
 
 	@Test
 	void createReturnsAcceptedWithLocation() {
-		given(auditService.request("https://example.com"))
+		given(auditService.request("https://example.com", null))
 			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")));
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}");
 
@@ -73,9 +78,40 @@ class AuditControllerTests {
 	}
 
 	@Test
+	void createRecordsLoggedInUser() {
+		given(auditService.request("https://example.com", 7L))
+			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"), 7L));
+
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}");
+
+		assertThat(result).hasStatus(HttpStatus.ACCEPTED);
+		then(auditService).should().request("https://example.com", 7L);
+	}
+
+	@Test
+	void createWithoutCsrfTokenIsForbidden() {
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"url\": \"https://example.com\"}");
+
+		assertThat(result).hasStatus(HttpStatus.FORBIDDEN).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson()
+			.extractingPath("$.detail")
+			.isEqualTo("요청을 확인하지 못했습니다. 페이지를 새로 고친 뒤 다시 시도해 주세요");
+		then(auditService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	void createRejectsNonHttpUrl() {
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"ftp://example.com\"}");
 
@@ -90,6 +126,7 @@ class AuditControllerTests {
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"http://internal.example.com/\"}");
 
@@ -107,6 +144,7 @@ class AuditControllerTests {
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://no-such-host.example/\"}");
 
@@ -116,10 +154,27 @@ class AuditControllerTests {
 
 	@Test
 	void createRejectsMissingUrl() {
-		var result = mvc.post().uri("/api/v1/audits").contentType(MediaType.APPLICATION_JSON).content("{}");
+		var result = mvc.post()
+			.uri("/api/v1/audits")
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{}");
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(result).bodyJson().extractingPath("$.errors.url").isEqualTo("url은 필수입니다");
+	}
+
+	@Test
+	void getIsOpenWithoutLogin() {
+		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(
+				Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"), 7L), null,
+				List.of()));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
+
+		// 공유 링크로 연 리포트에는 주인 정보가 없다
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().doesNotHavePath("$.userId");
 	}
 
 	@Test

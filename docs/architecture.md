@@ -176,7 +176,7 @@ exchange "audit.dlx" (direct, durable)
   - **OpenAPI 문서를 파일로 커밋하고, 타입은 그 파일에서 자동 생성한다**: api의 `openapi.json`이 HTTP API의 계약 파일이다(큐 메시지의 `packages/schema`와 같은 방식)
     - api: `OpenApiSnapshotTests`가 컨트롤러와 springdoc만 띄워(Docker 불필요) 문서를 만들고 `openapi.json`과 비교한다. 로컬에서는 다르면 파일을 다시 쓰고, CI(`CI=true`)에서는 실패한다. DTO를 바꾼 개발자는 평소처럼 `./gradlew test`만 돌리면 된다. 전체 앱의 문서가 같은지는 `OpenApiDocsTests`(integration)가 같은 파일과 비교만 해서 확인한다(파일을 쓰는 곳은 하나로 둔다)
     - web: `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 `openapi.json`에서 `schema.d.ts`를 생성한다. DTO 변경이 web 코드를 깨면 web 타입 검사에서 바로 드러난다. `schema.d.ts`도 커밋해 클론 직후 IDE가 타입을 알고 PR diff에 타입 변화가 보이게 한다
-    - CI(워크플로는 7단계 전후에 만든다): `CI=true ./gradlew test`로 문서가 최신인지, `pnpm --filter @lighttrace/web check:api-types`로 생성 타입이 커밋본과 같은지, `pnpm typecheck`로 web 코드가 새 타입에 맞는지 검사한다
+    - CI(워크플로는 8단계 전후에 만든다): `CI=true ./gradlew test`로 문서가 최신인지, `pnpm --filter @lighttrace/web check:api-types`로 생성 타입이 커밋본과 같은지, `pnpm typecheck`로 web 코드가 새 타입에 맞는지 검사한다
     - 고려한 선택지: api 서버에서 매번 문서를 받아 생성하는 방식은 서버(DB·RabbitMQ 포함)를 띄워야 하고 갱신을 잊기 쉽다. pre-commit 훅에서 생성하면 커밋마다 Spring을 띄워야 한다. springdoc Gradle 플러그인도 앱 전체를 띄운다
   - **TypeScript 해석**: Vite가 번들하므로 web만 `moduleResolution: Bundler`(확장자 없는 상대 import)를 쓴다. 나머지 패키지는 Node에서 바로 실행하므로 NodeNext를 유지한다
   - **테스트**: 단위·라우트 테스트는 Vitest + Testing Library(jsdom)로 실제 라우터와 loader를 거쳐 그리고 fetch만 바꾼다. E2E는 Playwright로 프로덕션 빌드를 띄우고 `page.route`로 api 응답을 고정한다. 화면·접근성 검사를 api·worker와 떼어 빠르게 돌리기 위해서고, 실제 측정 흐름 전체는 api의 `e2eTest`(4.8)가 맡는다. E2E는 브라우저 설치가 필요해 루트 `pnpm test`에 넣지 않았다
@@ -192,7 +192,7 @@ exchange "audit.dlx" (direct, durable)
 
 - **결정**: worker가 LHR을 요청한 카테고리 기준으로 잘라 `audit.result`의 `lhr`에 담고, api는 `audit_lhr` 테이블의 jsonb 컬럼에 저장한다
 - **고려한 선택지**
-  - 점수만 저장: 가장 가볍지만 리포트에 보여줄 내용이 없고, KWCAG 매핑(5단계)에 필요한 위반 노드 정보가 남지 않는다
+  - 점수만 저장: 가장 가볍지만 리포트에 보여줄 내용이 없고, KWCAG 매핑(6단계)에 필요한 위반 노드 정보가 남지 않는다
   - 원본 전체 저장: 나중에 무엇이든 꺼낼 수 있지만, 대부분이 성능 trace·스크린샷 같은 쓰지 않는 데이터라 측정당 수백 KB~수 MB가 된다
 - **이유**: KWCAG 매핑과 리포트에 필요한 것은 audit별 결과와 `details`(위반 노드의 selector·snippet·explanation), 성능 지표 값이다
 - **잘라낸 형식** (`apps/worker/src/lighthouse/to-result.ts`)
@@ -255,9 +255,33 @@ exchange "audit.dlx" (direct, durable)
   - `recorded`: 저장된 LHR에 `metricSavings`가 하나라도 있는지. worker가 이를 남기기 전에 잰 측정이면 false이고, 화면은 다시 측정을 권한다
   - 원인을 고르려면 다른 audit의 `metricSavings`를 읽어야 한다. 이때도 LHR 전체를 애플리케이션으로 옮기지 않는다: 요청한 audit이 성능 지표일 때만 jsonb 쿼리가 성능 auditRefs와 audit마다 `details`·`description`을 뺀 요약을 함께 꺼낸다(`AuditLhrRepository.findLighthouseAudit`)
   - 원인 audit을 펼친 상세는 web이 그 audit의 상세 조회로 따로 불러온다. 펼침은 화면 안의 상태라 URL의 `open`은 지표 행까지만 가리킨다
-- **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 번역 문구가 어색한 접근성 audit 제목은 5단계 KWCAG 매핑에서 직접 쓴 문구로 덮는다. axe가 만드는 `explanation`은 영어로 남을 수 있다
+- **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 번역 문구가 어색한 접근성 audit 제목은 6단계 KWCAG 매핑에서 직접 쓴 문구로 덮는다. axe가 만드는 `explanation`은 영어로 남을 수 있다
   - Lighthouse가 만드는 다른 문구도 한국어가 된다: 측정 실패 시 `runtimeError.message`(FAILED 결과의 `error.message`로 사용자에게 그대로 나간다), `runWarnings`, 카테고리·그룹 이름
 - **고려한 선택지**: 감점 계산을 web에서 LHR 원본으로 하는 방법은 LHR 전체(수백 KB)를 브라우저로 보내야 하고, 계산 규칙이 화면 코드에 묶인다
+
+### 4.11 인증: GitHub·Google OAuth와 서버 세션
+
+- **결정**: Spring Security OAuth2 Login(GitHub, Google)으로 로그인하고, 세션은 Spring Session JDBC로 PostgreSQL에 둔다. 브라우저는 `SESSION` 쿠키(HttpOnly, SameSite=Lax)만 가진다. 로그인은 마지막 요청 뒤 14일 동안 유지된다(`spring.session.timeout`). CSRF는 쿠키→헤더 방식(`csrf.spa()`: api가 내려 준 `XSRF-TOKEN` 쿠키 값을 web이 `X-XSRF-TOKEN` 헤더로 보낸다, `shared/api/client.ts`)이다. 쿠키가 아직 없으면 web이 `GET /api/v1/auth/csrf`로 먼저 받는다. 가입 화면은 따로 없고 첫 로그인이 가입이다. 설정은 `common/security/SecurityConfig`
+- **고려한 선택지**
+  - JWT(access + refresh)를 SPA가 보관: 서버가 상태를 안 가져도 되지만, localStorage에 두면 XSS에 노출되고 HttpOnly 쿠키에 두면 결국 CSRF 대비가 필요하다. 로그아웃·탈퇴를 바로 반영하려면 차단 목록이 필요하다. web과 api가 같은 출처(개발은 Vite 프록시)라 토큰을 들고 다닐 이유가 없다
+  - 이메일 + 비밀번호: 로그인·가입 폼을 직접 만들어 접근성을 끝까지 통제할 수 있지만, 비밀번호 해시, 재설정·인증 메일(SMTP), 무차별 대입·크리덴셜 스터핑 방어가 따라온다
+  - 외부 IdP(Keycloak, Auth0, Supabase Auth): 인증을 맡길 수 있지만 운영할 서비스가 하나 늘거나 외부 서비스에 묶이고, 로그인 화면의 모양과 접근성도 그쪽에 있다
+  - 매직 링크·패스키: 비밀번호가 없지만 매직 링크는 메일 발송이, 패스키는 기기를 잃었을 때의 복구 수단이 따로 필요하다
+  - 카카오·네이버: 국내 일반 사용자에겐 익숙하지만 사용자층이 개발자라 GitHub·Google로 충분하다. `app_user.provider`가 있어 나중에 공급자만 늘리면 된다(`LoginProvider`)
+  - 세션 저장소로 Redis는 인프라가 하나 늘고, 메모리 세션은 재시작하면 모두 로그아웃된다
+- **이유**: 사용자(국내 웹 개발자)는 대부분 GitHub 계정이 있고 Google이 나머지를 받는다. 비밀번호와 메일 인프라가 없다. 우리 로그인 화면은 링크 두 개라 인지 기능 테스트(WCAG 3.3.8)와 폼 오류 처리가 없다. 세션을 DB에 두면 재시작과 api 여러 대(7절 ShedLock)에서도 유지되고, 로그아웃·탈퇴가 바로 반영된다
+- **한계**: GitHub·Google 쪽 로그인 화면의 접근성은 통제하지 못한다. 같은 사람이 두 공급자로 들어오면 사용자가 둘이 된다(계정 연결은 하지 않는다). 로컬에서 로그인하려면 OAuth App을 등록해야 한다(`docs/local-dev.md`)
+- **저장하는 것**: `app_user`에 공급자, 공급자 쪽 고유 ID(GitHub 숫자 `id`, Google `sub`), 표시 이름만 둔다. Google은 `openid`·`email` 없이 `profile`만 요청한다. 공급자 access token은 세션에도 남기지 않는다(`DiscardingAuthorizedClientRepository`). 세션의 principal은 공급자 사용자 정보를 버리고 우리 사용자 ID와 이름만 담으며(`LoginUser`), principal 이름이 사용자 ID라서 사용자별 세션을 찾을 수 있다
+- **로그인 흐름**: web이 `GET /api/v1/auth/login/{provider}?redirect=<web 경로>`로 이동 → api가 경로를 세션에 두고 `/oauth2/authorization/{provider}`로 → 공급자 → 콜백 `/login/oauth2/code/{provider}` → 처음이면 사용자를 만들고 세션에 둔 경로로 돌려보낸다. 실패하면 `/login?error=oauth`, 키가 없는 공급자면 `/login?error=unavailable`. 콜백도 web과 같은 출처로 받도록 Vite 프록시가 `/oauth2`·`/login/oauth2`를 api로 넘긴다
+- **세션 쿠키** (`SessionCookieConfig`)
+  - Spring Session은 세션이 새로 생기거나 ID가 바뀔 때만 쿠키를 쓴다. 서버 쪽 만료는 요청마다 다시 세는데 쿠키의 Max-Age는 로그인 시점부터 세어, 매일 써도 14일째에 로그아웃된다. 그래서 세션이 있는 요청마다 쿠키를 다시 쓴다
+  - 쿠키 속성은 `DefaultCookieSerializerCustomizer`로 정하고 Max-Age는 세션 만료와 같게 둔다. Spring Boot는 `server.servlet.session.cookie.*`를 내장 서버로 뜰 때만 옮기고, MockMvc 테스트에서는 서블릿 컨텍스트 설정을 써서 실행 환경마다 쿠키가 달라지기 때문이다
+- **api의 응답 규칙**: 미인증은 로그인 페이지로 보내지 않고 401 ProblemDetail, CSRF 실패는 403 ProblemDetail이다. 로그인하지 않은 요청은 세션을 만들지 않는다(미인증 요청을 저장하는 RequestCache를 끈다). 예외는 로그인 시작이다: 돌아갈 경로와 OAuth 인가 요청을 세션에 두는데, 이 세션은 유휴 만료를 10분으로 두고 로그인에 성공하면 14일로 되돌린다(`LoginAttempts`). 공급자 화면에서 취소한 세션이 14일씩 쌓이지 않게 하기 위해서다
+- **로그인 중 DB 오류**: 사용자를 저장하지 못하면 OAuth 콜백이 500으로 끝나지 않도록 로그인 실패로 바꿔 `/login?error=oauth`로 보낸다. 처음 로그인하는 사람이 두 탭에서 동시에 들어와 고유 키가 겹치면 한 번 더 시도한다
+- **공개 범위**: 리포트 조회(`GET /api/v1/audits/**`)는 공유 링크라 로그인 없이 연다. 응답에 주인 정보는 없다. 측정 요청은 로그인한 사용자만 할 수 있게 한다(web 로그인 화면과 함께 바꾼다, 8절 5단계). 그 밖의 경로는 기본으로 로그인이 필요하고, 공개할 경로는 `SecurityConfig`에 직접 적는다
+- **측정과 사용자**: `audit.user_id`(null 가능, `on delete set null`)가 요청한 사용자다. 이전 측정과 로그인 없이 요청한 측정은 null이다
+- **탈퇴**(`DELETE /api/v1/me`): 그 사용자의 세션을 모두 지운 뒤 사용자를 지우고, 그 사이 다른 기기에서 로그인해 생긴 세션이 있을 수 있어 세션을 한 번 더 지운다. 측정은 주인 없는 측정으로 남아 리포트 링크가 계속 열린다. 측정까지 지울지는 정하지 않았다
+- **키가 없을 때**: 공급자 키(`GITHUB_CLIENT_ID` 등)가 없어도 api는 뜨고 그 공급자로만 로그인할 수 없다. `GET /api/v1/auth/providers`가 로그인할 수 있는 공급자를 알려 준다. Spring Boot 기본 OAuth 설정은 등록이 없으면 저장소를 만들지 않고 빈 키를 주면 뜨지 않아, 저장소(`LoginClients`)를 직접 만든다
 
 ## 5. 측정 신뢰성
 
@@ -281,10 +305,13 @@ exchange "audit.dlx" (direct, durable)
   - worker: 측정마다 실행 직전에 요청 주소를, 실행 후에 `mainDocumentUrl`(리다이렉트 후 주소)을 검사한다(`src/url/url-guard.ts`). 막히면 LHR을 버리고 `BLOCKED_URL` FAILED 결과를 재시도 없이 보낸다
   - 두 구현은 같은 케이스 목록으로 테스트한다 (`PublicUrlPolicyTests`, `url-guard.test.ts`)
 - **허용 목록**: api `lighttrace.url-policy.allowed-hosts`, worker `URL_ALLOWED_HOSTS`(쉼표 구분)에 있는 호스트 이름은 검사를 건너뛴다. 기본값은 비어 있고, E2E처럼 사설망 대상을 측정해야 하는 테스트에서만 쓴다. 로컬에서 내 컴퓨터의 사이트를 재 보려면 양쪽에 그 호스트를 넣는다
-- **한계**: 애플리케이션 수준의 검사라 다음은 막지 못한다. 7단계(배포)에서 worker의 송신 트래픽을 네트워크 정책으로 막아 보완한다
+- **한계**: 애플리케이션 수준의 검사라 다음은 막지 못한다. 8단계(배포)에서 worker의 송신 트래픽을 네트워크 정책으로 막아 보완한다
   - 리다이렉트 후 검사는 사후 검사다. 내부 주소로 가는 요청은 이미 나갔고, 결과(페이지 내용)만 버린다
   - 페이지가 불러오는 하위 리소스(이미지, 스크립트 등)의 주소는 검사하지 않는다
   - 검사와 Chrome의 접속 사이에 DNS 응답이 바뀌는 경우(DNS rebinding)
+- **로그인** (4.11)
+  - 로그인 뒤 돌아갈 경로는 같은 출처의 경로(`/`로 시작하고 `//`·`\`·제어 문자가 없는 것)만 받아 열린 리다이렉트를 막는다(`LoginRedirect`)
+  - 상태를 바꾸는 요청에는 CSRF 토큰이 필요하다. 세션 쿠키는 SameSite=Lax이고, 배포(8단계)에서는 HTTPS 뒤라 Secure가 붙어야 한다(프록시 헤더 설정과 함께 확인)
 
 ## 7. 정기 측정
 
@@ -302,7 +329,7 @@ exchange "audit.dlx" (direct, durable)
      - SSRF 차단(api 저장 전, worker 측정 전·리다이렉트 후)과 E2E용 허용 목록 (6절)
      - performance 측정 추가와 3회 측정 중앙값, 성능 지표 값 저장과 hidden 그룹 details 제외 (4.7, 5절)
    - 다음 단계로 넘긴 것
-     - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 6단계에서 한다
+     - 브로커가 메시지를 잃는 경우처럼 위 경로로 잡히지 않는 PENDING은 남는다. 오래된 PENDING 정리는 `@Scheduled`·ShedLock이 들어오는 7단계에서 한다
      - ~~조회 응답의 실패 audit 목록을 카테고리별로 나누기~~ → 4단계에서 카테고리별 감점 내역으로 바꿨다 (4.10)
 4. 프론트엔드: 측정 요청 화면, 결과 리포트 화면
    - 끝난 것
@@ -313,14 +340,21 @@ exchange "audit.dlx" (direct, durable)
      - 측정 요청 화면: 주소 입력과 예시 장부 두 단, 이 화면에서 상단 바 입력 숨김 (4.6)
    - 다음 단계로 넘긴 것
      - 최근 측정 기록: 표 컴포넌트만 만들었다. 계정과 서버 목록이 생기면 붙인다 (4.6)
-5. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
-6. 정기 측정: 스케줄링, 점수 추이 화면
-7. 배포
+5. 계정: GitHub·Google 로그인, 측정과 사용자 연결, 최근 측정 기록, 탈퇴 (4.11)
+   - 끝난 것
+     - api 로그인·세션·CSRF, user 도메인, `/api/v1/me`(조회·탈퇴), 로그아웃, 측정에 요청한 사용자 기록. web은 CSRF 헤더만 붙였다
+   - 남은 것
+     - web 로그인 화면·계정 화면·상단 바, 측정 요청을 로그인 필수로 바꾸기
+     - 최근 측정 기록: 서버 목록 API와 측정 요청 화면의 표 (4.6)
+   - 하지 않는 것: 로그인 전 측정을 기록에 붙이기, 비공개 리포트, 계정 연결, 측정 요청 횟수 제한(8단계에서 다시 본다), 이용약관·개인정보 처리방침 화면(공개 전, 8단계)
+6. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
+7. 정기 측정: 스케줄링, 점수 추이 화면
+8. 배포
 
 ## 9. 열린 질문
 
 - ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정은 지표 값(`numericValue`)과 리포트에 보이는 audit의 details만 남기고 trace·filmstrip은 저장하지 않는다
-- 측정 조건(실행 횟수, Lighthouse 버전·설정)을 측정마다 기록할지. 지금은 실행 횟수(`AUDIT_RUNS`)가 결과 메시지에 없어 리포트의 "3회 측정 중앙값" 문구를 고정값으로 보여 준다. 원칙 "설정이 다른 측정을 같은 추이선에 섞지 않는다"를 지키려면 6단계 추이 전에 `audit.result` v2로 담는다
+- 측정 조건(실행 횟수, Lighthouse 버전·설정)을 측정마다 기록할지. 지금은 실행 횟수(`AUDIT_RUNS`)가 결과 메시지에 없어 리포트의 "3회 측정 중앙값" 문구를 고정값으로 보여 준다. 원칙 "설정이 다른 측정을 같은 추이선에 섞지 않는다"를 지키려면 7단계 추이 전에 `audit.result` v2로 담는다
 - KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
 - 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
-- 사용자 인증 방식
+- ~~사용자 인증 방식~~ → GitHub·Google OAuth와 서버 세션 (4.11)

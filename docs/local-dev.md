@@ -11,6 +11,8 @@
 3. worker: `pnpm --filter @lighttrace/worker dev` (로컬 Chrome, Node 22.19 이상)
 4. web: `pnpm --filter @lighttrace/web dev` (http://localhost:5173, `/api`는 8080으로 프록시)
 
+로그인하려면 api에 OAuth App 키를 준다 (아래 "로그인 (OAuth App 등록)"). 키가 없어도 모두 뜨고 로그인만 안 된다.
+
 순서 제약
 
 - api는 인프라가 준비된 뒤에 떠야 한다 (DB 연결, 큐 선언)
@@ -18,6 +20,21 @@
 - web은 아무 때나 떠도 된다. api가 없으면 요청만 실패한다
 
 걸리는 점: api는 Gradle 프로젝트라 pnpm workspace 패키지가 아니다(루트 CLAUDE.md). workspace 패키지만 다루는 도구는 api를 그대로 실행하지 못한다.
+
+## 로그인 (OAuth App 등록)
+
+api는 GitHub·Google OAuth로만 로그인한다(architecture.md 4.11). 로컬에서 로그인하려면 공급자마다 개발용 앱을 하나 만들고 키를 환경 변수로 준다. 쓰려는 공급자만 등록하면 된다.
+
+- 콜백 주소는 web 개발 서버 기준이다: `http://localhost:5173/login/oauth2/code/github`, `http://localhost:5173/login/oauth2/code/google`. Vite가 `/oauth2`·`/login/oauth2`를 api로 넘겨, 세션 쿠키가 web과 같은 출처에 생긴다
+  - 콜백 주소는 브라우저 주소창의 호스트를 따른다. web은 `http://localhost:5173`으로 연다. `127.0.0.1:5173`이나 `--host`의 LAN 주소로 열면 콜백 주소가 달라져 공급자가 거부한다
+- GitHub: Settings → Developer settings → OAuth Apps → New OAuth App. Homepage URL `http://localhost:5173`, Authorization callback URL은 위 GitHub 주소
+- Google: Google Cloud Console → API 및 서비스 → OAuth 동의 화면(외부, 테스트 사용자에 내 계정) → 사용자 인증 정보 → OAuth 클라이언트 ID(웹 애플리케이션). 승인된 리디렉션 URI는 위 Google 주소. 범위는 `profile`만 쓴다
+- 키는 `apps/api/.env`에 둔다: `apps/api/.env.example`을 `.env`로 복사해 값을 채운다. api가 `spring.config.import`로 읽는다
+  - `KEY=값` 한 줄씩, properties 형식이다. `export`를 붙이지 않고, 따옴표는 값의 일부가 된다
+  - 실행 위치 기준으로 찾는다. `./gradlew bootRun`은 apps/api에서 돌아 그대로 읽는다. IDE에서 `ApiApplication`을 실행하면 작업 디렉터리를 apps/api로 둔다
+  - `.env`는 커밋되지 않는다(`.gitignore`, pre-commit 훅). 셸 환경 변수(`$env:GOOGLE_CLIENT_ID="..."` 등)를 주면 파일보다 우선한다
+  - 배포 환경에서는 파일 대신 실제 환경 변수나 시크릿 관리 도구로 넣는다(8단계)
+- 확인: `curl localhost:8080/api/v1/auth/providers`에 등록한 공급자가 나오면 된다. 브라우저에서 `http://localhost:5173/api/v1/auth/login/github`로 가면 로그인 후 `/`로 돌아오고, `http://localhost:5173/api/v1/me`가 내 이름을 돌려준다(web 로그인 화면은 다음 PR)
 
 ## 선택지
 
@@ -39,4 +56,4 @@
 
 ## Turborepo는 나중에
 
-빌드·테스트 캐시가 필요해지는 CI 구성(7단계) 때 다시 본다. 그때도 api를 workspace에 넣을지가 먼저 정할 문제다.
+빌드·테스트 캐시가 필요해지는 CI 구성(8단계) 때 다시 본다. 그때도 api를 workspace에 넣을지가 먼저 정할 문제다.

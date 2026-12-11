@@ -15,9 +15,93 @@ export interface paths {
         put?: never;
         /**
          * 측정 요청
-         * @description URL 하나의 성능·접근성 측정을 요청한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다.
+         * @description URL 하나의 성능·접근성 측정을 요청한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다. 로그인했으면 측정을 그 사용자의 것으로 기록한다.
          */
         post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 정보
+         * @description 로그인했는지 확인할 때도 쓴다. 로그인하지 않았으면 401
+         */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        /**
+         * 탈퇴
+         * @description 계정을 지우고 모든 기기에서 로그아웃한다. 내가 요청한 측정은 주인 없는 측정으로 남아 리포트 링크가 계속 열린다.
+         */
+        delete: operations["withdraw"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 로그인 공급자 목록
+         * @description 이 서버에 키가 설정되어 로그인할 수 있는 공급자. 없으면 빈 목록
+         */
+        get: operations["providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 로그인 시작
+         * @description 브라우저가 이동하는 주소다(fetch로 부르지 않는다). 돌아갈 web 경로를 세션에 두고 공급자의 OAuth 인가 화면으로 보낸다. 로그인에 성공하면 그 경로로, 실패하면 /login?error=oauth로 돌아온다. 처음 로그인하는 사용자는 이때 만들어진다.
+         */
+        get: operations["login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CSRF 토큰 받기
+         * @description XSRF-TOKEN 쿠키를 내려 준다. 상태를 바꾸는 요청(POST·DELETE)에는 이 쿠키 값을 X-XSRF-TOKEN 헤더로 보낸다. 다른 api 응답도 쿠키를 내려 주므로, 쿠키가 아직 없을 때만 부른다.
+         */
+        get: operations["csrf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -58,6 +142,26 @@ export interface paths {
         get: operations["getLighthouseAudit"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 로그아웃
+         * @description 이 기기의 세션을 끝낸다. 로그인하지 않았어도 204다.
+         */
+        post: operations["logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -230,6 +334,37 @@ export interface components {
             nodeCount: number;
             displayValue: string | null;
         };
+        /** @description 로그인한 사용자 */
+        MeResponse: {
+            /**
+             * @description 표시 이름. 공급자 쪽 이름을 따른다
+             * @example 홍길동
+             */
+            name: string;
+            /**
+             * @description 로그인한 공급자 ID
+             * @example github
+             */
+            provider: string;
+            /**
+             * @description 로그인한 공급자 이름
+             * @example GitHub
+             */
+            providerName: string;
+        };
+        /** @description 로그인할 수 있는 공급자 */
+        LoginProviderResponse: {
+            /**
+             * @description 공급자 ID. 로그인 시작 주소 /api/v1/auth/login/{id}에 쓴다
+             * @example github
+             */
+            id: string;
+            /**
+             * @description 화면에 보여 줄 이름
+             * @example GitHub
+             */
+            name: string;
+        };
         /** @description 표 칸 하나. 숫자 값(ms, timespanMs, bytes, numeric)은 number에, 나머지는 text에 둔다 */
         CellResponse: {
             /**
@@ -361,6 +496,126 @@ export interface operations {
             };
         };
     };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 로그인한 사용자 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description 로그인하지 않음 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 탈퇴함 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 로그인하지 않음 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공급자 목록 (GitHub, Google 순) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginProviderResponse"][];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 로그인 뒤 돌아갈 web 경로. 같은 출처의 경로(/로 시작)만 받고, 없거나 받을 수 없으면 /
+                 * @example /audits/01JF3K8Z5Q9X7V2M4N6P8R0T1W
+                 */
+                redirect?: string | null;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공급자 인가 화면(/oauth2/authorization/{provider})으로 이동. 로그인할 수 없는 공급자면 /login?error=unavailable */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    csrf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description XSRF-TOKEN 쿠키를 설정함 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -421,6 +676,24 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 로그아웃함 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -2,6 +2,7 @@ package com.lighttrace.api.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.lighttrace.api.TestcontainersConfiguration;
 import java.time.Duration;
@@ -206,6 +207,7 @@ class AuditFlowE2ETests {
 		// 테스트(api)는 컨테이너 네트워크 밖이라 internal-site를 해석하지 못하므로, IP로 막히는 주소를 쓴다
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"http://169.254.169.254/latest/meta-data/\"}")
 			.exchange();
@@ -219,6 +221,7 @@ class AuditFlowE2ETests {
 	private String requestAudit(String url) {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"" + url + "\"}")
 			.exchange();

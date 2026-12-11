@@ -2,6 +2,7 @@ package com.lighttrace.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.lighttrace.api.common.security.TestLogins;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,8 +39,10 @@ class HealthEndpointTests {
 
 	@Test
 	void otherActuatorEndpointsAreNotExposed() {
-		assertThat(mvc.get().uri("/actuator/env")).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(mvc.get().uri("/actuator/beans")).hasStatus(HttpStatus.NOT_FOUND);
+		// 로그인한 사용자에게도 없는 엔드포인트다. 로그인하지 않았으면 그 전에 401에서 막힌다
+		assertThat(mvc.get().uri("/actuator/env").with(TestLogins.loginAs(1))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.get().uri("/actuator/beans").with(TestLogins.loginAs(1))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.get().uri("/actuator/env")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 }

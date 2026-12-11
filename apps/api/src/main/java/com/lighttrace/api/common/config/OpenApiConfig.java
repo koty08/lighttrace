@@ -1,5 +1,6 @@
 package com.lighttrace.api.common.config;
 
+import com.lighttrace.api.common.security.CurrentUserId;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
@@ -7,6 +8,7 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -32,6 +35,11 @@ import org.springframework.context.annotation.Configuration;
 class OpenApiConfig {
 
 	private static final String SCHEMA_REF_PREFIX = "#/components/schemas/";
+
+	static {
+		// 로그인한 사용자 ID는 세션에서 오므로 요청 파라미터로 문서에 나오지 않게 한다
+		SpringDocUtils.getConfig().addAnnotationsToIgnore(CurrentUserId.class);
+	}
 
 	/** null 필드를 내보내지 않는 Spring 스키마 (ProblemDetail은 NON_EMPTY로 직렬화된다) */
 	private static final Set<String> OPTIONAL_PROPERTY_SCHEMAS = Set.of("ProblemDetail");
@@ -51,6 +59,17 @@ class OpenApiConfig {
 				}
 			}
 		};
+	}
+
+	/** 로그아웃은 컨트롤러가 아니라 Spring Security 필터(SecurityConfig)가 처리하므로 문서에 직접 넣는다 */
+	@Bean
+	OpenApiCustomizer logoutEndpointCustomizer() {
+		return openApi -> openApi.path("/api/v1/auth/logout",
+				new PathItem().post(new Operation().addTagsItem("auth")
+					.summary("로그아웃")
+					.description("이 기기의 세션을 끝낸다. 로그인하지 않았어도 204다.")
+					.operationId("logout")
+					.responses(new ApiResponses().addApiResponse("204", new ApiResponse().description("로그아웃함")))));
 	}
 
 	/** 응답 본문에서 시작해 $ref를 따라 닿는 컴포넌트 스키마 이름 */

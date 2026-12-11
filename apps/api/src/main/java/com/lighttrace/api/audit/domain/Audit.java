@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Persistable;
 
 /** 측정 1건. id는 큐 메시지의 jobId(ULID)와 같다. */
@@ -54,6 +55,9 @@ public class Audit implements Persistable<String> {
 
 	private String errorMessage;
 
+	/** 측정을 요청한 사용자(app_user.id). 로그인 없이 요청했거나 탈퇴한 사용자의 측정이면 null */
+	private Long userId;
+
 	/** id를 직접 정하므로 Spring Data가 merge 대신 persist하도록 새 엔티티 여부를 따로 둔다 */
 	@Transient
 	private boolean isNew = true;
@@ -61,15 +65,21 @@ public class Audit implements Persistable<String> {
 	protected Audit() {
 	}
 
-	private Audit(String id, String url, Instant requestedAt) {
+	private Audit(String id, String url, Instant requestedAt, @Nullable Long userId) {
 		this.id = Objects.requireNonNull(id);
 		this.url = Objects.requireNonNull(url);
 		this.requestedAt = Objects.requireNonNull(requestedAt);
+		this.userId = userId;
 		this.status = AuditStatus.PENDING;
 	}
 
+	/** 로그인 없이 요청한 측정 */
 	public static Audit request(String id, String url, Instant requestedAt) {
-		return new Audit(id, url, requestedAt);
+		return new Audit(id, url, requestedAt, null);
+	}
+
+	public static Audit request(String id, String url, Instant requestedAt, @Nullable Long userId) {
+		return new Audit(id, url, requestedAt, userId);
 	}
 
 	/** 측정 결과를 반영한다. scores의 키는 Lighthouse 카테고리 id이고, 값이 null이면 점수를 내지 못한 것이다 */
@@ -155,6 +165,10 @@ public class Audit implements Persistable<String> {
 
 	public String getErrorMessage() {
 		return errorMessage;
+	}
+
+	public @Nullable Long getUserId() {
+		return userId;
 	}
 
 }
