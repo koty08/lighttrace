@@ -1,6 +1,10 @@
 spring:
   application:
     name: lighttrace-api
+  config:
+    # 로컬 개발용 비밀값(OAuth App 키 등). 실행 위치(apps/api)의 .env를 읽고, 없으면 건너뛴다.
+    # .env.example을 복사해 쓴다. 커밋하지 않는다(.gitignore, pre-commit 훅). 셸 환경 변수가 이 파일보다 우선한다
+    import: optional:file:.env[.properties]
   # 기본값은 infra/docker-compose.yml의 로컬 개발 값이다. 다른 환경에서는 환경 변수로 덮어쓴다
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:lighttrace}
@@ -22,8 +26,30 @@ spring:
       simple:
         # 처리에 실패한 메시지를 다시 큐에 넣지 않는다 (무한 재전달 방지). 거부된 메시지는 audit.dlq로 간다
         default-requeue-rejected: false
+  session:
+    # 로그인 세션은 PostgreSQL에 둔다 (Spring Session JDBC). 테이블은 Flyway(V2)가 만든다
+    jdbc:
+      initialize-schema: never
+    # 마지막 요청 뒤 14일 동안 로그인이 유지된다. SESSION 쿠키의 Max-Age도 이 값이고 요청마다 다시 쓴다
+    # (common/security/SessionCookieConfig. server.servlet.session.cookie.*는 MockMvc 테스트에 적용되지 않아 쓰지 않는다)
+    timeout: 14d
+
+lighttrace:
+  auth:
+    # 로그인 공급자 OAuth App 키 (docs/local-dev.md). 비어 있는 공급자로는 로그인할 수 없고, api는 그대로 뜬다
+    clients:
+      github:
+        client-id: ${GITHUB_CLIENT_ID:}
+        client-secret: ${GITHUB_CLIENT_SECRET:}
+      google:
+        client-id: ${GOOGLE_CLIENT_ID:}
+        client-secret: ${GOOGLE_CLIENT_SECRET:}
 
 springdoc:
+  swagger-ui:
+    # Try it out의 POST·DELETE에 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 붙인다
+    csrf:
+      enabled: true
   model-converters:
     # 응답 DTO 필드의 jspecify @Nullable을 OpenAPI의 type: [..., "null"]로 표시한다 (web 타입 생성용, OpenApiConfig)
     java-nullable-property-customizer:

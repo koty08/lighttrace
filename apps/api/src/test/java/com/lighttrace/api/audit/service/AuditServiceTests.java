@@ -50,9 +50,10 @@ class AuditServiceTests {
 	void requestSavesPendingAuditAndPublishesEvent() {
 		given(auditRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
 
-		Audit audit = service.request("https://example.com");
+		Audit audit = service.request("https://example.com", 7L);
 
 		assertThat(audit.getStatus()).isEqualTo(AuditStatus.PENDING);
+		assertThat(audit.getUserId()).isEqualTo(7L);
 		assertThat(audit.getId()).matches("[0-9A-HJKMNP-TV-Z]{26}");
 		ArgumentCaptor<AuditRequestedEvent> event = ArgumentCaptor.forClass(AuditRequestedEvent.class);
 		then(events).should().publishEvent(event.capture());

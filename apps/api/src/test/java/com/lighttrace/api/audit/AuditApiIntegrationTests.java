@@ -3,6 +3,7 @@ package com.lighttrace.api.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.lighttrace.api.MessageSchemas;
 import com.lighttrace.api.TestcontainersConfiguration;
@@ -113,6 +114,7 @@ class AuditApiIntegrationTests {
 	void requestIsPublishedAndSuccessResultIsStored() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")
 			.exchange();
@@ -322,6 +324,7 @@ class AuditApiIntegrationTests {
 	private String createAudit() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")
 			.exchange();
@@ -334,6 +337,7 @@ class AuditApiIntegrationTests {
 	private String createAuditWithoutReceiving() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")
 			.exchange();

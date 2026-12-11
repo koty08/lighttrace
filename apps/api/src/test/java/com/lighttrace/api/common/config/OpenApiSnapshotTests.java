@@ -3,8 +3,11 @@ package com.lighttrace.api.common.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lighttrace.api.audit.service.AuditService;
+import com.lighttrace.api.common.security.UserSessions;
+import com.lighttrace.api.common.security.WebSecuritySlice;
 import com.lighttrace.api.common.url.HostResolver;
 import com.lighttrace.api.common.url.UrlPolicyConfig;
+import com.lighttrace.api.user.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
 import org.springdoc.core.configuration.SpringDocSpecPropertiesConfiguration;
@@ -29,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 		SpringDocSpecPropertiesConfiguration.class, SpringDocWebMvcConfiguration.class,
 		MultipleOpenApiSupportConfiguration.class })
 @Import({ OpenApiConfig.class, UrlPolicyConfig.class })
+@WebSecuritySlice
 class OpenApiSnapshotTests {
 
 	@Autowired
@@ -42,6 +46,12 @@ class OpenApiSnapshotTests {
 
 	@MockitoBean
 	private HostResolver hostResolver;
+
+	@MockitoBean
+	private UserService userService;
+
+	@MockitoBean
+	private UserSessions userSessions;
 
 	@Test
 	void committedOpenApiDocumentMatchesControllers() {
