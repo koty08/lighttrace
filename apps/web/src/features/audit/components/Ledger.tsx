@@ -15,12 +15,9 @@ import type { ReportSearch } from "../model/search";
 import { AuditDetail } from "./AuditDetail";
 import { Chevron } from "./Chevron";
 import { InlineText } from "./InlineText";
+import { Folded, cell, foldMd, foldSm, head, numeric } from "./ledgerParts";
 import { Remeasure } from "./Remeasure";
 import { useNow } from "./useNow";
-
-const numeric = "text-right whitespace-nowrap";
-const cell = "border-b border-rule-soft px-2 py-[11px] align-baseline sm:px-3";
-const head = "border-b border-ink px-2 py-2.5 text-left text-xs font-medium text-ink-muted sm:px-3";
 
 interface LedgerProps {
   audit: Audit;
@@ -152,18 +149,6 @@ function columnCount(variant: Variant): number {
 
 /** 측정이 끝나 장부가 찍힐 때 행마다 잉크 자국이 지나간다 (styles.css `.ledger-stamp`). 펼친 상세 행에는 붙이지 않는다 */
 const stamp = "ledger-stamp";
-
-/*
- * 좁은 화면에서 접는 열(순번, audit ID, 위반 요소·측정값). display:none으로 빼면 펼친 상세 행의 colSpan이
- * 실제 열 수보다 커져 열이 밀린다. 그래서 열은 늘 두고 너비와 좌우 여백만 0으로 접으며,
- * 칸의 내용은 Folded로 감싸 접혔을 때 화면 읽기 프로그램에만 남긴다(표 구조가 화면 너비와 관계없이 같다)
- */
-const foldSm = "max-sm:w-0 max-sm:px-0!";
-const foldMd = "max-md:w-0 max-md:px-0!";
-
-function Folded({ below, children }: { below: "sm" | "md"; children: ReactNode }) {
-  return <span className={below === "sm" ? "max-sm:sr-only" : "max-md:sr-only"}>{children}</span>;
-}
 
 /**
  * 장부 표. 열 너비를 머리글에서 정하고 table-layout: fixed로 고정해, 행을 펼치거나 측정이 끝나 칸이 채워져도

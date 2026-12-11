@@ -5,11 +5,11 @@ import { mockApi } from "../test/api";
 import { renderRoute } from "../test/render";
 
 describe("routes", () => {
-  it("renders the home page", async () => {
+  it("renders the audit request page at the root", async () => {
     renderRoute("/");
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "LightTrace" }),
+      await screen.findByRole("heading", { level: 1, name: "측정할 주소" }),
     ).toBeInTheDocument();
   });
 

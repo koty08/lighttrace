@@ -400,7 +400,7 @@ describe("top bar audit form", () => {
     renderRoute(`/audits/${AUDIT_ID}`);
 
     const input = await screen.findByRole("textbox", { name: "측정할 주소" });
-    await user.type(input, "not a url");
+    await user.type(input, "ftp://example.com");
     await user.click(screen.getByRole("button", { name: "측정하기" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
