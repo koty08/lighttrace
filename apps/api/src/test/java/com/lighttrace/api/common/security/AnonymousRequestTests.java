@@ -1,10 +1,9 @@
 package com.lighttrace.api.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
-import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.service.AuditNotFoundException;
 import com.lighttrace.api.audit.service.AuditService;
 import com.lighttrace.api.common.url.HostResolver;
@@ -12,7 +11,6 @@ import com.lighttrace.api.common.url.UrlPolicyConfig;
 import com.lighttrace.api.user.service.UserService;
 import jakarta.servlet.http.Cookie;
 import java.net.InetAddress;
-import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +24,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 로그인하지 않은 요청은 세션을 만들지 않고, CSRF는 web처럼 쿠키 값을 헤더로 보내 통과한다.
+ * 로그인하지 않은 요청은 세션을 만들지 않고(거부될 때도), CSRF는 web처럼 쿠키 값을 헤더로 보내 통과한다.
  *
  * <p>
  * spring-security-test의 {@code csrf()}는 공유 컨텍스트의 CsrfFilter 저장소를 세션 기반 테스트 저장소로 바꿔 끼워, 그 뒤의
@@ -72,10 +70,22 @@ class AnonymousRequestTests {
 
 	@Test
 	void postWithCookieTokenInHeaderPassesCsrfWithoutSession() {
-		given(auditService.request(any(), any()))
-			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")));
-		Cookie token = mvc.get().uri("/api/v1/auth/csrf").exchange().getResponse().getCookie("XSRF-TOKEN");
-		assertThat(token).isNotNull();
+		Cookie token = csrfCookie();
+
+		// 로그아웃은 로그인하지 않아도 부를 수 있는 POST다
+		MvcTestResult result = mvc.post()
+			.uri("/api/v1/auth/logout")
+			.cookie(token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.exchange();
+
+		assertThat(result).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(result.getRequest().getSession(false)).isNull();
+	}
+
+	@Test
+	void auditRequestWithoutLoginIsUnauthorizedWithoutSession() {
+		Cookie token = csrfCookie();
 
 		MvcTestResult result = mvc.post()
 			.uri("/api/v1/audits")
@@ -85,22 +95,25 @@ class AnonymousRequestTests {
 			.content("{\"url\": \"https://example.com\"}")
 			.exchange();
 
-		assertThat(result).hasStatus(HttpStatus.ACCEPTED);
+		assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 		assertThat(result.getRequest().getSession(false)).isNull();
+		then(auditService).shouldHaveNoInteractions();
 	}
 
 	@Test
 	void postWithHeaderNotMatchingCookieIsForbidden() {
-		Cookie token = mvc.get().uri("/api/v1/auth/csrf").exchange().getResponse().getCookie("XSRF-TOKEN");
-
 		var result = mvc.post()
-			.uri("/api/v1/audits")
-			.cookie(token)
-			.header("X-XSRF-TOKEN", "forged")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"url\": \"https://example.com\"}");
+			.uri("/api/v1/auth/logout")
+			.cookie(csrfCookie())
+			.header("X-XSRF-TOKEN", "forged");
 
 		assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	private Cookie csrfCookie() {
+		Cookie token = mvc.get().uri("/api/v1/auth/csrf").exchange().getResponse().getCookie("XSRF-TOKEN");
+		assertThat(token).isNotNull();
+		return token;
 	}
 
 }

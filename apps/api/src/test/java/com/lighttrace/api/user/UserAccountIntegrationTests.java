@@ -81,10 +81,8 @@ class UserAccountIntegrationTests {
 		long userId = userService.loginOrRegister("github", "1002", "측정자").getId();
 
 		String mine = requestAudit(TestLogins.loginAs(userId));
-		String anonymous = requestAudit(request -> request);
 
 		assertThat(ownerOf(mine)).isEqualTo(userId);
-		assertThat(ownerOf(anonymous)).isNull();
 	}
 
 	@Test

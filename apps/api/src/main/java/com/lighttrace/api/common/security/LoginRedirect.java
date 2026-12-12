@@ -2,6 +2,8 @@ package com.lighttrace.api.common.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -11,6 +13,9 @@ import org.jspecify.annotations.Nullable;
 public final class LoginRedirect {
 
 	static final String SESSION_ATTRIBUTE = LoginRedirect.class.getName();
+
+	/** web의 로그인 화면 */
+	static final String LOGIN_PAGE = "/login";
 
 	/** 경로가 없거나 받을 수 없을 때 가는 곳 (측정 요청 화면) */
 	static final String DEFAULT_PATH = "/";
@@ -51,14 +56,29 @@ public final class LoginRedirect {
 
 	/** 세션에 둔 경로를 꺼내고 지운다. 없으면 {@link #DEFAULT_PATH} */
 	static String consume(HttpServletRequest request) {
+		String path = take(request);
+		return path != null ? path : DEFAULT_PATH;
+	}
+
+	/** 세션에 둔 경로를 꺼내고 지운다. 없으면 null */
+	static @Nullable String take(HttpServletRequest request) {
 		HttpSession session = request.getSession(false);
 		if (session == null) {
-			return DEFAULT_PATH;
+			return null;
 		}
 		Object path = session.getAttribute(SESSION_ATTRIBUTE);
 		session.removeAttribute(SESSION_ATTRIBUTE);
-		String safe = path instanceof String s ? sanitize(s) : null;
-		return safe != null ? safe : DEFAULT_PATH;
+		return path instanceof String s ? sanitize(s) : null;
+	}
+
+	/**
+	 * 로그인하지 못했을 때 돌려보낼 web 로그인 화면. 돌아갈 경로를 redirect로 붙여, 그 화면에서 다시 로그인해도 처음 가려던 곳으로
+	 * 돌아가게 한다. 받을 수 없는 경로면 붙이지 않는다
+	 */
+	public static String loginPage(String error, @Nullable String path) {
+		String page = LOGIN_PAGE + "?error=" + URLEncoder.encode(error, StandardCharsets.UTF_8);
+		String safe = sanitize(path);
+		return safe == null ? page : page + "&redirect=" + URLEncoder.encode(safe, StandardCharsets.UTF_8);
 	}
 
 }

@@ -9,7 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -32,14 +31,17 @@ class AuditController {
 		this.auditService = auditService;
 	}
 
-	@Operation(summary = "측정 요청", description = "URL 하나의 성능·접근성 측정을 요청한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다. 로그인했으면 측정을 그 사용자의 것으로 기록한다.")
+	@Operation(summary = "측정 요청", description = "URL 하나의 성능·접근성 측정을 요청한다. 로그인이 필요하고, 측정을 요청한 사용자의 것으로 기록한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다.")
 	@ApiResponse(responseCode = "202", description = "측정 작업이 접수됨")
 	@ApiResponse(responseCode = "400", description = "URL이 올바르지 않음",
 			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
 					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "401", description = "로그인하지 않음",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
 	@PostMapping
 	ResponseEntity<AuditResponse> create(@Valid @RequestBody CreateAuditRequest request,
-			@CurrentUserId @Nullable Long userId) {
+			@CurrentUserId long userId) {
 		Audit audit = auditService.request(request.url(), userId);
 		var location = ServletUriComponentsBuilder.fromCurrentRequest()
 			.path("/{id}")
