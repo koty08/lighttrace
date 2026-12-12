@@ -61,11 +61,12 @@ class AuditControllerTests {
 
 	@Test
 	void createReturnsAcceptedWithLocation() {
-		given(auditService.request("https://example.com", null))
-			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")));
+		given(auditService.request("https://example.com", 7L))
+			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"), 7L));
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}");
@@ -78,25 +79,23 @@ class AuditControllerTests {
 	}
 
 	@Test
-	void createRecordsLoggedInUser() {
-		given(auditService.request("https://example.com", 7L))
-			.willReturn(Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"), 7L));
-
+	void createWithoutLoginIsUnauthorized() {
 		var result = mvc.post()
 			.uri("/api/v1/audits")
-			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}");
 
-		assertThat(result).hasStatus(HttpStatus.ACCEPTED);
-		then(auditService).should().request("https://example.com", 7L);
+		assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("로그인이 필요합니다");
+		then(auditService).shouldHaveNoInteractions();
 	}
 
 	@Test
 	void createWithoutCsrfTokenIsForbidden() {
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}");
 
@@ -111,6 +110,7 @@ class AuditControllerTests {
 	void createRejectsNonHttpUrl() {
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"ftp://example.com\"}");
@@ -126,6 +126,7 @@ class AuditControllerTests {
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"http://internal.example.com/\"}");
@@ -144,6 +145,7 @@ class AuditControllerTests {
 
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://no-such-host.example/\"}");
@@ -156,6 +158,7 @@ class AuditControllerTests {
 	void createRejectsMissingUrl() {
 		var result = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(7))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{}");

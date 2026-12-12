@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import com.lighttrace.api.common.security.TestLogins;
+import com.lighttrace.api.user.service.UserService;
 import com.lighttrace.api.MessageSchemas;
 import com.lighttrace.api.TestcontainersConfiguration;
 import com.lighttrace.api.common.config.AmqpConfig;
@@ -88,6 +90,12 @@ class AuditApiIntegrationTests {
 			""";
 
 	@Autowired
+	private UserService userService;
+
+	/** 측정 요청은 로그인이 필요하다. audit.user_id가 app_user를 참조하므로 실제 사용자로 로그인한다 */
+	private long requester;
+
+	@Autowired
 	private MockMvcTester mvc;
 
 	@Autowired
@@ -106,6 +114,11 @@ class AuditApiIntegrationTests {
 	private JsonMapper jsonMapper;
 
 	@BeforeEach
+	void registerRequester() {
+		requester = userService.loginOrRegister("github", "audit-tests", "측정 테스트").getId();
+	}
+
+	@BeforeEach
 	void purgeRequests() {
 		amqpAdmin.purgeQueue(AmqpConfig.REQUEST_QUEUE, false);
 	}
@@ -114,6 +127,7 @@ class AuditApiIntegrationTests {
 	void requestIsPublishedAndSuccessResultIsStored() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(requester))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")
@@ -324,6 +338,7 @@ class AuditApiIntegrationTests {
 	private String createAudit() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(requester))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")
@@ -337,6 +352,7 @@ class AuditApiIntegrationTests {
 	private String createAuditWithoutReceiving() {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(requester))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"https://example.com\"}")

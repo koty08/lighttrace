@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * 측정 요청
-         * @description URL 하나의 성능·접근성 측정을 요청한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다. 로그인했으면 측정을 그 사용자의 것으로 기록한다.
+         * @description URL 하나의 성능·접근성 측정을 요청한다. 로그인이 필요하고, 측정을 요청한 사용자의 것으로 기록한다. 측정은 비동기로 진행되며, Location의 주소로 결과를 조회한다.
          */
         post: operations["create"];
         delete?: never;
@@ -77,7 +77,7 @@ export interface paths {
         };
         /**
          * 로그인 시작
-         * @description 브라우저가 이동하는 주소다(fetch로 부르지 않는다). 돌아갈 web 경로를 세션에 두고 공급자의 OAuth 인가 화면으로 보낸다. 로그인에 성공하면 그 경로로, 실패하면 /login?error=oauth로 돌아온다. 처음 로그인하는 사용자는 이때 만들어진다.
+         * @description 브라우저가 이동하는 주소다(fetch로 부르지 않는다). 돌아갈 web 경로를 세션에 두고 공급자의 OAuth 인가 화면으로 보낸다. 로그인에 성공하면 그 경로로, 실패하면 /login?error=oauth로 돌아온다(돌아갈 경로가 있으면 &redirect=로 붙는다). 처음 로그인하는 사용자는 이때 만들어진다.
          */
         get: operations["login"];
         put?: never;
@@ -494,6 +494,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description 로그인하지 않음 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
         };
     };
     me: {
@@ -589,7 +598,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 공급자 인가 화면(/oauth2/authorization/{provider})으로 이동. 로그인할 수 없는 공급자면 /login?error=unavailable */
+            /** @description 공급자 인가 화면(/oauth2/authorization/{provider})으로 이동. 로그인할 수 없는 공급자면 /login?error=unavailable(돌아갈 경로가 있으면 &redirect=로 붙는다) */
             302: {
                 headers: {
                     [name: string]: unknown;

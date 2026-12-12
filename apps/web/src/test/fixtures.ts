@@ -1,4 +1,5 @@
 import type { Audit } from "../features/audit";
+import type { Me } from "../features/auth";
 import { COMPLETED_AUDIT } from "./data/reports";
 
 export {
@@ -39,3 +40,6 @@ export function failedAudit(overrides: Partial<Audit> = {}): Audit {
     ...overrides,
   });
 }
+
+/** 로그인한 사용자 */
+export const ME: Me = { name: "홍길동", provider: "github", providerName: "GitHub" };

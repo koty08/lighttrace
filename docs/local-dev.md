@@ -34,7 +34,7 @@ api는 GitHub·Google OAuth로만 로그인한다(architecture.md 4.11). 로컬�
   - 실행 위치 기준으로 찾는다. `./gradlew bootRun`은 apps/api에서 돌아 그대로 읽는다. IDE에서 `ApiApplication`을 실행하면 작업 디렉터리를 apps/api로 둔다
   - `.env`는 커밋되지 않는다(`.gitignore`, pre-commit 훅). 셸 환경 변수(`$env:GOOGLE_CLIENT_ID="..."` 등)를 주면 파일보다 우선한다
   - 배포 환경에서는 파일 대신 실제 환경 변수나 시크릿 관리 도구로 넣는다(8단계)
-- 확인: `curl localhost:8080/api/v1/auth/providers`에 등록한 공급자가 나오면 된다. 브라우저에서 `http://localhost:5173/api/v1/auth/login/github`로 가면 로그인 후 `/`로 돌아오고, `http://localhost:5173/api/v1/me`가 내 이름을 돌려준다(web 로그인 화면은 다음 PR)
+- 확인: `curl localhost:8080/api/v1/auth/providers`에 등록한 공급자가 나오면 된다. 브라우저에서 `http://localhost:5173/login`을 열어 로그인하면 `/`로 돌아오고, 상단 바 오른쪽에 내 이름이 나온다
 
 ## 선택지
 

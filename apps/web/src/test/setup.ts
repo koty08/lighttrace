@@ -7,6 +7,14 @@ import { restoreApiMocks } from "./api";
 vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 // scrollIntoView도 없다 (장부의 J/K 이동이 부른다)
 Element.prototype.scrollIntoView = () => {};
+// dialog의 showModal·close도 없다 (계정 삭제 확인). 열림 상태(open)와 close 이벤트만 흉내 낸다
+HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
 
 afterEach(() => {
   cleanup();

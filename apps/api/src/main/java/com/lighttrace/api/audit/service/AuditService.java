@@ -8,7 +8,6 @@ import com.lighttrace.api.audit.repository.AuditRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,10 +47,10 @@ public class AuditService {
 	/**
 	 * 측정 요청을 저장한다. audit.request 발행은 커밋 후에 일어난다 ({@link AuditRequestedEvent}).
 	 *
-	 * @param userId 요청한 사용자. 로그인 없이 요청했으면 null
+	 * @param userId 요청한 사용자
 	 */
 	@Transactional
-	public Audit request(String url, @Nullable Long userId) {
+	public Audit request(String url, long userId) {
 		String id = UlidCreator.getMonotonicUlid().toString();
 		// PostgreSQL timestamptz는 마이크로초까지 저장하므로 응답과 저장 값이 같도록 맞춘다
 		Instant requestedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);

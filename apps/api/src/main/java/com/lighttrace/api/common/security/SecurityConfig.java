@@ -20,7 +20,8 @@ import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -38,8 +39,6 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @EnableConfigurationProperties(AuthProperties.class)
 public class SecurityConfig {
 
-	/** web의 로그인 화면. 로그인에 실패하면 ?error=oauth를 붙여 보낸다 */
-	static final String LOGIN_PAGE = "/login";
 
 	static final String LOGOUT_URL = "/api/v1/auth/logout";
 
@@ -54,10 +53,8 @@ public class SecurityConfig {
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
 			@Value("${spring.session.timeout}") Duration sessionTimeout) {
 		http.authorizeHttpRequests(requests -> requests
-			// 리포트는 공유 링크로 누구나 연다
+			// 리포트는 공유 링크로 누구나 연다. 측정 요청(POST)은 로그인이 필요하다
 			.requestMatchers(HttpMethod.GET, "/api/v1/audits/**").permitAll()
-			// web에 로그인 화면이 생기는 PR(feat/web-login)에서 로그인 필수로 바꾼다
-			.requestMatchers(HttpMethod.POST, "/api/v1/audits").permitAll()
 			.requestMatchers("/api/v1/auth/**").permitAll()
 			.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health/**", "/error")
 			.permitAll()
@@ -66,12 +63,12 @@ public class SecurityConfig {
 			.csrf(csrf -> csrf.spa())
 			.oauth2Login(login -> login.clientRegistrationRepository(loginClients)
 				.authorizedClientRepository(new DiscardingAuthorizedClientRepository())
-				.loginPage(LOGIN_PAGE)
+				.loginPage(LoginRedirect.LOGIN_PAGE)
 				.authorizationEndpoint(
 						authorization -> authorization.authorizationRequestRepository(new ShortLivedAuthorizationRequestRepository()))
 				.userInfoEndpoint(userInfo -> userInfo.userService(loginUserService))
 				.successHandler(new LoginSuccessHandler(sessionTimeout))
-				.failureHandler(new SimpleUrlAuthenticationFailureHandler(LOGIN_PAGE + "?error=oauth")))
+				.failureHandler(new LoginFailureHandler()))
 			.logout(logout -> logout.logoutUrl(LOGOUT_URL)
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
 			// 미인증 요청을 세션에 저장해 두지 않는다. 저장하면 로그인하지 않은 방문자마다 세션 행이 생긴다
@@ -103,6 +100,23 @@ public class SecurityConfig {
 				Authentication authentication) throws IOException {
 			request.getSession().setMaxInactiveInterval((int) sessionTimeout.toSeconds());
 			redirectStrategy.sendRedirect(request, response, LoginRedirect.consume(request));
+		}
+
+	}
+
+	/**
+	 * 로그인에 실패하면(공급자 화면에서 취소, 사용자 저장 실패 등) web 로그인 화면으로 ?error=oauth를 붙여 보낸다. 로그인을 시작할 때 둔 돌아갈
+	 * 경로도 redirect로 붙여, 그 화면에서 다시 로그인하면 처음 가려던 곳으로 돌아간다
+	 */
+	static class LoginFailureHandler implements AuthenticationFailureHandler {
+
+		private final RedirectStrategy redirectStrategy = new DefaultRedirectStrategy();
+
+		@Override
+		public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
+				AuthenticationException exception) throws IOException {
+			redirectStrategy.sendRedirect(request, response,
+					LoginRedirect.loginPage("oauth", LoginRedirect.take(request)));
 		}
 
 	}

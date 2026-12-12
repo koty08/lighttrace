@@ -55,7 +55,7 @@ public class Audit implements Persistable<String> {
 
 	private String errorMessage;
 
-	/** 측정을 요청한 사용자(app_user.id). 로그인 없이 요청했거나 탈퇴한 사용자의 측정이면 null */
+	/** 측정을 요청한 사용자(app_user.id). 측정 요청이 로그인 필수가 되기 전의 측정과 탈퇴한 사용자의 측정은 null */
 	private Long userId;
 
 	/** id를 직접 정하므로 Spring Data가 merge 대신 persist하도록 새 엔티티 여부를 따로 둔다 */
@@ -73,7 +73,7 @@ public class Audit implements Persistable<String> {
 		this.status = AuditStatus.PENDING;
 	}
 
-	/** 로그인 없이 요청한 측정 */
+	/** 요청한 사용자가 없는 측정 (사용자와 관계없는 테스트용. 측정 요청은 로그인한 사용자만 한다) */
 	public static Audit request(String id, String url, Instant requestedAt) {
 		return new Audit(id, url, requestedAt, null);
 	}

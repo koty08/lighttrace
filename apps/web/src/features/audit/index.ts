@@ -12,5 +12,5 @@ export { AuditRequest } from "./components/AuditRequest";
 export { RecentAudits } from "./components/RecentAudits";
 export type { RecentAudit } from "./model/recent";
 export { AuditUrlForm } from "./components/AuditUrlForm";
-export { reportSearchSchema } from "./model/search";
+export { reportSearchSchema, requestSearchSchema } from "./model/search";
 export type { ReportSearch } from "./model/search";

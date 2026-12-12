@@ -8,6 +8,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 class LoginSuccessHandlerTests {
 
@@ -39,6 +40,33 @@ class LoginSuccessHandlerTests {
 				new TestingAuthenticationToken("1", null));
 
 		assertThat(session.getMaxInactiveInterval()).isEqualTo((int) Duration.ofDays(14).toSeconds());
+	}
+
+	@Test
+	void failedLoginGoesBackToLoginPageKeepingWhereToReturn() throws Exception {
+		var request = new MockHttpServletRequest();
+		var session = new MockHttpSession();
+		request.setSession(session);
+		LoginRedirect.remember(session, "/?url=https%3A%2F%2Fexample.com");
+		var response = new MockHttpServletResponse();
+
+		new SecurityConfig.LoginFailureHandler().onAuthenticationFailure(request, response,
+				new OAuth2AuthenticationException("access_denied"));
+
+		// 로그인 화면에서 다시 로그인하면 처음 가려던 곳으로 돌아간다
+		assertThat(response.getRedirectedUrl())
+			.isEqualTo("/login?error=oauth&redirect=%2F%3Furl%3Dhttps%253A%252F%252Fexample.com");
+		assertThat(session.getAttribute(LoginRedirect.SESSION_ATTRIBUTE)).isNull();
+	}
+
+	@Test
+	void failedLoginWithoutRememberedPathGoesBackToLoginPage() throws Exception {
+		var response = new MockHttpServletResponse();
+
+		new SecurityConfig.LoginFailureHandler().onAuthenticationFailure(new MockHttpServletRequest(), response,
+				new OAuth2AuthenticationException("access_denied"));
+
+		assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth");
 	}
 
 	@Test

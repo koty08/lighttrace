@@ -10,11 +10,13 @@ import {
   LCP_BREAKDOWN_DETAIL,
   LCP_DETAIL,
   LINK_NAME_DETAIL,
+  ME,
   pendingAudit,
   RENDER_BLOCKING_DETAIL,
   SPEED_INDEX_DETAIL,
 } from "../../test/fixtures";
 import type { LighthouseAudit } from "../../features/audit";
+import type { Me } from "../../features/auth";
 import { renderRoute } from "../../test/render";
 
 const NEW_ID = "01JF3K9Q0000000000000000NEW";
@@ -36,7 +38,7 @@ const DETAILS = [
   FCP_WITHOUT_CAUSES,
 ];
 
-function mockReport() {
+function mockReport(options: { me?: Me } = { me: ME }) {
   return mockApi((method, path) => {
     if (method === "GET" && path === `/api/v1/audits/${AUDIT_ID}`) {
       return COMPLETED_AUDIT;
@@ -54,7 +56,7 @@ function mockReport() {
       return pendingAudit({ id: NEW_ID });
     }
     return undefined;
-  });
+  }, options);
 }
 
 function isStamped(row: HTMLElement) {
@@ -272,12 +274,15 @@ describe("audit report", () => {
   });
 
   it("explains a failure and measures again", async () => {
-    const fetch = mockApi((method, path) => {
-      if (method === "POST") {
-        return Response.json(pendingAudit({ id: NEW_ID }), { status: 202 });
-      }
-      return path === `/api/v1/audits/${AUDIT_ID}` ? failedAudit() : pendingAudit({ id: NEW_ID });
-    });
+    const fetch = mockApi(
+      (method, path) => {
+        if (method === "POST") {
+          return Response.json(pendingAudit({ id: NEW_ID }), { status: 202 });
+        }
+        return path === `/api/v1/audits/${AUDIT_ID}` ? failedAudit() : pendingAudit({ id: NEW_ID });
+      },
+      { me: ME },
+    );
     const user = userEvent.setup();
     const { router } = renderRoute(`/audits/${AUDIT_ID}`);
 
@@ -293,6 +298,40 @@ describe("audit report", () => {
       .map(([input]) => input as Request)
       .find((request) => request.method === "POST");
     expect(await post?.json()).toEqual({ url: "https://example.com/" });
+  });
+
+  it("asks to log in before measuring a failed audit again", async () => {
+    mockApi((method, path) => (path === `/api/v1/audits/${AUDIT_ID}` ? failedAudit() : undefined));
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/audits/${AUDIT_ID}`);
+
+    await user.click(await screen.findByRole("link", { name: "로그인하고 다시 측정" }));
+
+    // 로그인하면 이 리포트로 돌아온다
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.search).toEqual({ redirect: `/audits/${AUDIT_ID}` });
+  });
+
+  it("sends an expired session to log in, keeping the address", async () => {
+    mockApi(
+      (method, path) => {
+        if (method === "POST") {
+          return problem(401, "로그인이 필요합니다");
+        }
+        return path === `/api/v1/audits/${AUDIT_ID}` ? failedAudit() : undefined;
+      },
+      { me: ME },
+    );
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/audits/${AUDIT_ID}`);
+
+    await user.click(await screen.findByRole("button", { name: "다시 측정" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.search).toEqual({
+      redirect: `/?url=${encodeURIComponent("https://example.com/")}`,
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("stamps the ledger only at the moment a measurement finishes", async () => {
@@ -324,7 +363,7 @@ describe("audit report", () => {
   });
 
   it("says so when a finished audit carries no report", async () => {
-    mockApi(() => ({ ...COMPLETED_AUDIT, categories: [], lighthouseVersion: null }));
+    mockApi(() => ({ ...COMPLETED_AUDIT, categories: [], lighthouseVersion: null }), { me: ME });
     renderRoute(`/audits/${AUDIT_ID}`);
 
     const ledger = await screen.findByRole("table", { name: "접근성 감점 내역" });
@@ -354,12 +393,14 @@ describe("audit report", () => {
   });
 
   it("shows why measuring again was refused", async () => {
-    mockApi((method) =>
-      method === "POST"
-        ? problem(400, "요청 값이 올바르지 않습니다", {
-            errors: { url: "주소의 호스트를 찾을 수 없습니다" },
-          })
-        : failedAudit(),
+    mockApi(
+      (method) =>
+        method === "POST"
+          ? problem(400, "요청 값이 올바르지 않습니다", {
+              errors: { url: "주소의 호스트를 찾을 수 없습니다" },
+            })
+          : failedAudit(),
+      { me: ME },
     );
     const user = userEvent.setup();
     renderRoute(`/audits/${AUDIT_ID}`);
@@ -425,12 +466,14 @@ describe("top bar audit form", () => {
   });
 
   it("shows the server's field error", async () => {
-    mockApi((method) =>
-      method === "POST"
-        ? problem(400, "요청 값이 올바르지 않습니다", {
-            errors: { url: "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다" },
-          })
-        : COMPLETED_AUDIT,
+    mockApi(
+      (method) =>
+        method === "POST"
+          ? problem(400, "요청 값이 올바르지 않습니다", {
+              errors: { url: "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다" },
+            })
+          : COMPLETED_AUDIT,
+      { me: ME },
     );
     const user = userEvent.setup();
     renderRoute(`/audits/${AUDIT_ID}`);

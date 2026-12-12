@@ -76,6 +76,15 @@ class AuthControllerTests {
 	}
 
 	@Test
+	void loginWithUnconfiguredProviderKeepsWhereToReturn() {
+		var result = mvc.get().uri("/api/v1/auth/login/google?redirect={redirect}", "/audits/01JF3K?category=performance")
+			.exchange();
+
+		assertThat(result).hasStatus(HttpStatus.FOUND)
+			.hasHeader("Location", "/login?error=unavailable&redirect=%2Faudits%2F01JF3K%3Fcategory%3Dperformance");
+	}
+
+	@Test
 	void authorizationRedirectsToGithubWithCallbackOnSameOrigin() {
 		var result = mvc.get().uri("http://localhost:5173/oauth2/authorization/github").exchange();
 

@@ -26,9 +26,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 @RequestMapping("/api/v1/auth")
 class AuthController {
 
-	/** 로그인을 시작할 수 없을 때 보내는 web 화면 */
-	static final String UNAVAILABLE = "/login?error=unavailable";
-
 	private final LoginClients loginClients;
 
 	AuthController(LoginClients loginClients) {
@@ -43,16 +40,16 @@ class AuthController {
 	}
 
 	@Operation(summary = "로그인 시작",
-			description = "브라우저가 이동하는 주소다(fetch로 부르지 않는다). 돌아갈 web 경로를 세션에 두고 공급자의 OAuth 인가 화면으로 보낸다. 로그인에 성공하면 그 경로로, 실패하면 /login?error=oauth로 돌아온다. 처음 로그인하는 사용자는 이때 만들어진다.")
+			description = "브라우저가 이동하는 주소다(fetch로 부르지 않는다). 돌아갈 web 경로를 세션에 두고 공급자의 OAuth 인가 화면으로 보낸다. 로그인에 성공하면 그 경로로, 실패하면 /login?error=oauth로 돌아온다(돌아갈 경로가 있으면 &redirect=로 붙는다). 처음 로그인하는 사용자는 이때 만들어진다.")
 	@ApiResponse(responseCode = "302",
-			description = "공급자 인가 화면(/oauth2/authorization/{provider})으로 이동. 로그인할 수 없는 공급자면 /login?error=unavailable")
+			description = "공급자 인가 화면(/oauth2/authorization/{provider})으로 이동. 로그인할 수 없는 공급자면 /login?error=unavailable(돌아갈 경로가 있으면 &redirect=로 붙는다)")
 	@GetMapping("/login/{provider}")
 	ResponseEntity<Void> login(@PathVariable String provider,
 			@Parameter(description = "로그인 뒤 돌아갈 web 경로. 같은 출처의 경로(/로 시작)만 받고, 없거나 받을 수 없으면 /",
 					example = "/audits/01JF3K8Z5Q9X7V2M4N6P8R0T1W") @RequestParam(required = false) @Nullable String redirect,
 			HttpServletRequest request) {
 		if (!loginClients.isConfigured(provider)) {
-			return found(URI.create(UNAVAILABLE));
+			return found(URI.create(LoginRedirect.loginPage("unavailable", redirect)));
 		}
 		HttpSession session = request.getSession();
 		LoginAttempts.shortenUnlessLoggedIn(session);
