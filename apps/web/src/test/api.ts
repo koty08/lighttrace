@@ -1,6 +1,7 @@
 // 단위 테스트에서 api 응답을 고정한다. 전역 fetch를 바꾸고, setup.ts가 테스트마다 되돌린다
 import { vi } from "vitest";
 import type { MockInstance } from "vitest";
+import type { Me } from "../features/auth";
 
 const apiMocks: MockInstance[] = [];
 
@@ -9,11 +10,25 @@ export function restoreApiMocks() {
   apiMocks.splice(0).forEach((mock) => mock.mockRestore());
 }
 
-/** api 응답을 고정한다. handler가 undefined를 돌려주면 404 ProblemDetail. 테스트가 끝나면 자동으로 되돌린다 */
-export function mockApi(handler: (method: string, path: string) => unknown) {
+interface MockApiOptions {
+  /** 로그인한 사용자. 주지 않으면 로그인하지 않은 상태(GET /api/v1/me가 401)다 */
+  me?: Me;
+}
+
+/**
+ * api 응답을 고정한다. handler가 undefined를 돌려주면 404 ProblemDetail. 내 정보(GET /api/v1/me)는 handler에 묻지 않고
+ * options.me로 정한다. 테스트가 끝나면 자동으로 되돌린다
+ */
+export function mockApi(
+  handler: (method: string, path: string) => unknown,
+  options: MockApiOptions = {},
+) {
   const mock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input instanceof Request ? input : new Request(input);
     const { pathname } = new URL(request.url);
+    if (request.method === "GET" && pathname === "/api/v1/me") {
+      return options.me ? Response.json(options.me) : problem(401, "로그인이 필요합니다");
+    }
     const body = handler(request.method, pathname);
     if (body === undefined) {
       return problem(404, `없는 경로: ${pathname}`);

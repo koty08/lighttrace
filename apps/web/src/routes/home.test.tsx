@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { mockApi, problem } from "../test/api";
-import { pendingAudit } from "../test/fixtures";
+import { ME, pendingAudit } from "../test/fixtures";
 import { renderRoute } from "../test/render";
 
 const NEW_ID = "01JF3K9Q0000000000000000NEW";
@@ -35,15 +35,18 @@ describe("audit request page", () => {
   });
 
   it("requests an audit and opens its report, where the top bar field comes back", async () => {
-    const fetch = mockApi((method, path) => {
-      if (method === "POST" && path === "/api/v1/audits") {
-        return Response.json(pendingAudit({ id: NEW_ID }), { status: 202 });
-      }
-      if (method === "GET" && path === `/api/v1/audits/${NEW_ID}`) {
-        return pendingAudit({ id: NEW_ID });
-      }
-      return undefined;
-    });
+    const fetch = mockApi(
+      (method, path) => {
+        if (method === "POST" && path === "/api/v1/audits") {
+          return Response.json(pendingAudit({ id: NEW_ID }), { status: 202 });
+        }
+        if (method === "GET" && path === `/api/v1/audits/${NEW_ID}`) {
+          return pendingAudit({ id: NEW_ID });
+        }
+        return undefined;
+      },
+      { me: ME },
+    );
     const user = userEvent.setup();
     const { router } = renderRoute("/");
 
@@ -88,12 +91,14 @@ describe("audit request page", () => {
   });
 
   it("shows why the server refused the address", async () => {
-    mockApi((method) =>
-      method === "POST"
-        ? problem(400, "요청 값이 올바르지 않습니다", {
-            errors: { url: "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다" },
-          })
-        : undefined,
+    mockApi(
+      (method) =>
+        method === "POST"
+          ? problem(400, "요청 값이 올바르지 않습니다", {
+              errors: { url: "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다" },
+            })
+          : undefined,
+      { me: ME },
     );
     const user = userEvent.setup();
     const { router } = renderRoute("/");
@@ -108,5 +113,74 @@ describe("audit request page", () => {
       "사설 IP 대역으로 연결되는 주소는 측정할 수 없습니다",
     );
     expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("tells a visitor that measuring needs a login, and sends them to log in keeping the address", async () => {
+    const fetch = mockApi(() => undefined);
+    const user = userEvent.setup();
+    const { router } = renderRoute("/");
+
+    expect(await screen.findByText(/측정하려면 로그인이 필요합니다/)).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "측정할 주소" }), "example.com");
+    await user.click(screen.getByRole("button", { name: "측정하기" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.search).toEqual({
+      redirect: `/?url=${encodeURIComponent("https://example.com")}`,
+    });
+    expect(fetch.mock.calls.map(([input]) => (input as Request).method)).not.toContain("POST");
+  });
+
+  it("sends someone whose session ended to log in, keeping the address", async () => {
+    mockApi((method) => (method === "POST" ? problem(401, "로그인이 필요합니다") : undefined), {
+      me: ME,
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute("/");
+
+    await user.type(await screen.findByRole("textbox", { name: "측정할 주소" }), "example.com");
+    await user.click(screen.getByRole("button", { name: "측정하기" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.search).toEqual({
+      redirect: `/?url=${encodeURIComponent("https://example.com")}`,
+    });
+    // 로그인 화면으로 넘어가기 전에 입력칸에 오류를 붙이지 않는다
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // 로그인 화면이므로 상단 바의 내 이름도 사라진다
+    expect(screen.queryByRole("link", { name: "홍길동 계정" })).not.toBeInTheDocument();
+  });
+
+  it("fills in the address a visitor typed before logging in", async () => {
+    mockApi(() => undefined, { me: ME });
+    renderRoute(`/?url=${encodeURIComponent("https://example.com")}`);
+
+    expect(await screen.findByRole("textbox", { name: "측정할 주소" })).toHaveValue(
+      "https://example.com",
+    );
+    expect(screen.queryByText(/측정하려면 로그인이 필요합니다/)).not.toBeInTheDocument();
+  });
+});
+
+describe("top bar account link", () => {
+  it("offers to log in, coming back to the current page", async () => {
+    mockApi(() => undefined);
+    renderRoute("/");
+
+    expect(await screen.findByRole("link", { name: "로그인" })).toHaveAttribute(
+      "href",
+      "/login?redirect=%2F",
+    );
+  });
+
+  it("shows the logged-in name, leading to the account page", async () => {
+    mockApi(() => undefined, { me: ME });
+    renderRoute("/");
+
+    expect(await screen.findByRole("link", { name: "홍길동 계정" })).toHaveAttribute(
+      "href",
+      "/account",
+    );
+    expect(screen.queryByRole("link", { name: "로그인" })).not.toBeInTheDocument();
   });
 });

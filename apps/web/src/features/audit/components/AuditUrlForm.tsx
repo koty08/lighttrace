@@ -1,8 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { useMe } from "../../auth";
 import { ApiError } from "../../../shared/api/client";
-import { useCreateAudit } from "../api/mutations";
+import { isUnauthorized, useCreateAudit, useLoginToRequest } from "../api/mutations";
 
 /** 스킴 없이 입력한 주소(example.com)는 https로 본다 */
 function withScheme(value: string): string {
@@ -32,11 +33,22 @@ interface AuditUrlFormProps {
    */
   variant?: "bar" | "page";
   inputId?: string;
+  /** 처음 채워 둘 주소 (로그인하고 돌아온 경우) */
+  initialUrl?: string;
 }
 
-/** 측정 요청. 요청하면 새 리포트로 이동하고, 거부되면 그 이유를 입력칸에 붙인다 */
-export function AuditUrlForm({ variant = "bar", inputId = "audit-url" }: AuditUrlFormProps) {
+/**
+ * 측정 요청. 요청하면 새 리포트로 이동하고, 거부되면 그 이유를 입력칸에 붙인다.
+ * 로그인하지 않았으면 주소 형식만 검사한 뒤 로그인 화면으로 보낸다
+ */
+export function AuditUrlForm({
+  variant = "bar",
+  inputId = "audit-url",
+  initialUrl = "",
+}: AuditUrlFormProps) {
+  const me = useMe();
   const createAudit = useCreateAudit();
+  const loginToRequest = useLoginToRequest();
   const {
     register,
     handleSubmit,
@@ -44,18 +56,27 @@ export function AuditUrlForm({ variant = "bar", inputId = "audit-url" }: AuditUr
     formState: { errors },
   } = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { url: "" },
+    defaultValues: { url: initialUrl },
   });
 
-  const onSubmit = handleSubmit(({ url }) =>
+  const onSubmit = handleSubmit(async ({ url }) => {
+    if (!me) {
+      await loginToRequest(url);
+      return;
+    }
     createAudit.mutate(url, {
-      onError: (error) =>
+      onError: (error) => {
+        // 세션이 끝난 경우는 useCreateAudit이 로그인 화면으로 보낸다
+        if (isUnauthorized(error)) {
+          return;
+        }
         setError("url", {
           message:
             error instanceof ApiError ? (error.fieldErrors.url ?? error.message) : error.message,
-        }),
-    }),
-  );
+        });
+      },
+    });
+  });
 
   const message = errors.url?.message;
   const errorId = `${inputId}-error`;

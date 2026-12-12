@@ -1,3 +1,4 @@
+import { useMe } from "../../auth";
 import { EXAMPLE_REPORT } from "../model/example";
 import { displayUrl, formatDateTime } from "../model/format";
 import { AuditUrlForm } from "./AuditUrlForm";
@@ -9,17 +10,21 @@ const INPUT_ID = "audit-request-url";
  * 측정 요청 화면. 왼쪽에 주소 입력과 측정 방식, 오른쪽에 실제 측정의 예시 장부를 둔다.
  * 최근 측정 표(RecentAudits)는 기록을 저장하게 되면(계정·DB) 오른쪽 단에 들어온다
  */
-export function AuditRequest() {
+export function AuditRequest({ initialUrl }: { initialUrl?: string }) {
+  const me = useMe();
   return (
     <div className="grid gap-12 px-4 py-10 sm:px-8 lg:grid-cols-[380px_minmax(0,1fr)] lg:py-12">
       <section>
         <h1 className="text-2xl font-bold tracking-[-0.01em]">
           <label htmlFor={INPUT_ID}>측정할 주소</label>
         </h1>
-        <AuditUrlForm variant="page" inputId={INPUT_ID} />
+        <AuditUrlForm variant="page" inputId={INPUT_ID} initialUrl={initialUrl} />
         <ul className="mt-3.5 text-[13px] leading-relaxed text-ink-muted">
           <li>접근성과 성능을 함께 재고, 성능은 3회 중 가운데 실행을 씁니다.</li>
           <li>보통 1~3분 걸리며, 결과는 리포트 화면에 채워집니다.</li>
+          {!me && (
+            <li>측정하려면 로그인이 필요합니다. 처음이면 계정이 만들어지고, 이름만 저장합니다.</li>
+          )}
         </ul>
       </section>
       <section aria-labelledby="example-heading" className="min-w-0">

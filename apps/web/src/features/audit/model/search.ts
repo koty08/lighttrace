@@ -9,3 +9,9 @@ export const reportSearchSchema = z.object({
 });
 
 export type ReportSearch = z.infer<typeof reportSearchSchema>;
+
+/** 측정 요청 화면의 search params. 로그인하러 갔다가 돌아오면 입력했던 주소가 채워져 있다 */
+export const requestSearchSchema = z.object({
+  /** 입력칸에 채울 주소. 측정은 사용자가 측정하기를 눌러야 시작한다 */
+  url: z.string().max(2048).optional().catch(undefined),
+});

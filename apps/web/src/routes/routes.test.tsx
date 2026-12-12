@@ -23,7 +23,10 @@ describe("routes", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "https://example.com/ 측정 리포트" }),
     ).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    const auditRequests = fetch.mock.calls.filter(
+      ([input]) => new URL((input as Request).url).pathname === `/api/v1/audits/${AUDIT_ID}`,
+    );
+    expect(auditRequests).toHaveLength(1);
   });
 
   it("renders the not-found page for unknown paths", async () => {

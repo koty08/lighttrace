@@ -29,6 +29,13 @@
   --color-grade-average: #8a4b00;
   --color-grade-poor: #b3261e;
 
+  /* 로그인 공급자 버튼에만 쓰는 공급자 색(각 공급자의 버튼 안내를 따른다). 다른 곳에 쓰지 않는다 */
+  --color-github: #24292f;
+  --color-github-ink: #ffffff;
+  --color-google: #ffffff;
+  --color-google-line: #747775;
+  --color-google-ink: #1f1f1f;
+
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
