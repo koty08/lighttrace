@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import com.lighttrace.api.common.security.TestLogins;
+import com.lighttrace.api.user.service.UserService;
 import com.lighttrace.api.TestcontainersConfiguration;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
@@ -95,6 +97,12 @@ class AuditFlowE2ETests {
 	}
 
 	@Autowired
+	private UserService userService;
+
+	/** 측정 요청은 로그인이 필요하다. audit.user_id가 app_user를 참조하므로 실제 사용자로 로그인한다 */
+	private long requester;
+
+	@Autowired
 	private Network network;
 
 	@Autowired
@@ -107,6 +115,12 @@ class AuditFlowE2ETests {
 	private JsonMapper jsonMapper;
 
 	private GenericContainer<?> worker;
+
+	/** 측정 요청은 로그인한 사용자만 하므로, 요청할 사용자를 만든다 */
+	@BeforeEach
+	void registerRequester() {
+		requester = userService.loginOrRegister("github", "audit-tests", "측정 테스트").getId();
+	}
 
 	/** 큐는 api가 선언하므로, Spring 컨텍스트가 뜬 뒤에 worker를 시작한다 */
 	@BeforeEach
@@ -207,6 +221,7 @@ class AuditFlowE2ETests {
 		// 테스트(api)는 컨테이너 네트워크 밖이라 internal-site를 해석하지 못하므로, IP로 막히는 주소를 쓴다
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(requester))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"http://169.254.169.254/latest/meta-data/\"}")
@@ -221,6 +236,7 @@ class AuditFlowE2ETests {
 	private String requestAudit(String url) {
 		var created = mvc.post()
 			.uri("/api/v1/audits")
+			.with(TestLogins.loginAs(requester))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"url\": \"" + url + "\"}")
