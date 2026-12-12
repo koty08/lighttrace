@@ -44,11 +44,33 @@ export function failedAudit(): Audit {
   });
 }
 
-/** /api 요청을 고정 응답으로 바꾼다. handler가 undefined를 돌려주면 404 ProblemDetail */
-export async function mockApi(page: Page, handler: (method: string, path: string) => unknown) {
+type Me = components["schemas"]["MeResponse"];
+
+/** 로그인한 사용자 */
+export const ME: Me = { name: "홍길동", provider: "github", providerName: "GitHub" };
+
+/**
+ * /api 요청을 고정 응답으로 바꾼다. handler가 undefined를 돌려주면 404 ProblemDetail.
+ * 내 정보(GET /api/v1/me)는 handler에 묻지 않고 options.me로 정한다(없으면 401, 로그인하지 않음)
+ */
+export async function mockApi(
+  page: Page,
+  handler: (method: string, path: string) => unknown,
+  options: { me?: Me } = {},
+) {
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
+    if (request.method() === "GET" && pathname === "/api/v1/me") {
+      await (options.me
+        ? route.fulfill({ json: options.me })
+        : route.fulfill({
+            status: 401,
+            contentType: "application/problem+json",
+            json: { status: 401, detail: "로그인이 필요합니다" },
+          }));
+      return;
+    }
     const body = handler(request.method(), pathname);
     if (body === undefined) {
       await route.fulfill({

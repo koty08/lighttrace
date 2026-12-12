@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { AUDIT_ID, expectNoA11yViolations, mockApi, pendingAudit } from "./fixtures";
 
 test("home page has no accessibility violations", async ({ page }) => {
+  await mockApi(page, () => undefined);
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1, name: "측정할 주소" })).toBeVisible();

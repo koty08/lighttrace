@@ -1,18 +1,22 @@
 import { expect, test } from "@playwright/test";
-import { expectNoA11yViolations, mockApi, pendingAudit } from "./fixtures";
+import { expectNoA11yViolations, ME, mockApi, pendingAudit } from "./fixtures";
 
 const NEW_ID = "01JF3K9Q0000000000000000NEW";
 
 test("requesting an audit opens its report, and the error state passes axe", async ({ page }) => {
-  await mockApi(page, (method, path) => {
-    if (method === "POST" && path === "/api/v1/audits") {
-      return pendingAudit({ id: NEW_ID });
-    }
-    if (method === "GET" && path === `/api/v1/audits/${NEW_ID}`) {
-      return pendingAudit({ id: NEW_ID });
-    }
-    return undefined;
-  });
+  await mockApi(
+    page,
+    (method, path) => {
+      if (method === "POST" && path === "/api/v1/audits") {
+        return pendingAudit({ id: NEW_ID });
+      }
+      if (method === "GET" && path === `/api/v1/audits/${NEW_ID}`) {
+        return pendingAudit({ id: NEW_ID });
+      }
+      return undefined;
+    },
+    { me: ME },
+  );
   await page.goto("/");
 
   const field = page.getByRole("textbox", { name: "측정할 주소" });
@@ -40,6 +44,7 @@ test("requesting an audit opens its report, and the error state passes axe", asy
 for (const width of [390, 700, 1440]) {
   test(`the example ledger fits the page and passes axe at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    await mockApi(page, () => undefined);
     await page.goto("/");
 
     const ledger = page.getByRole("table", { name: /예시 리포트의 접근성 감점 내역/ });

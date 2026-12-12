@@ -8,6 +8,7 @@ import {
   LCP_BREAKDOWN_DETAIL,
   LCP_DETAIL,
   LINK_NAME_DETAIL,
+  ME,
   mockApi,
   pendingAudit,
   RENDER_BLOCKING_DETAIL,
@@ -98,7 +99,7 @@ test("J and K move through the ledger from the keyboard", async ({ page }) => {
 
 test("pending and failed reports pass axe", async ({ page }) => {
   let audit = pendingAudit();
-  await mockApi(page, () => audit);
+  await mockApi(page, () => audit, { me: ME });
 
   await page.goto(`/audits/${AUDIT_ID}`);
   await expect(page.getByText("측정 중", { exact: true })).toBeVisible();
