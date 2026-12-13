@@ -8,7 +8,8 @@ export type LoginProvider = components["schemas"]["LoginProviderResponse"];
 
 /**
  * 로그인한 사용자. 로그인하지 않았으면(401) null이다.
- * 로그인 상태가 바뀌는 곳(로그아웃, 탈퇴, 측정 요청의 401)은 이 캐시를 직접 고친다
+ * 로그인 상태가 바뀌는 곳(로그아웃, 탈퇴, 측정 요청·최근 측정 조회·기록 지우기의 401)은 이 캐시를 직접 고친다.
+ * 이 캐시가 바뀌면 사용자별 쿼리는 지워진다(clearPerUserQueriesOnUserChange)
  */
 export const meQueryOptions = queryOptions({
   queryKey: authKeys.me(),

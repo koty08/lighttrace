@@ -9,48 +9,63 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { RecentAudit } from "../model/recent";
+import type { AuditHistoryItem } from "../api/queries";
 import { RecentAudits } from "./RecentAudits";
 
-const AUDITS: RecentAudit[] = [
+const AUDITS: AuditHistoryItem[] = [
   {
     id: "01JF3K8Z5Q9X7V2M4N6P8R0T1W",
     url: "https://www.naver.com",
     requestedAt: "2026-12-10T09:58:37Z",
-    result: { status: "COMPLETED", accessibility: 0.85, performance: 0.56 },
+    status: "COMPLETED",
+    accessibilityScore: 0.85,
+    performanceScore: 0.56,
+    errorCode: null,
   },
   {
     id: "01JF3K8Z5Q9X7V2M4N6P8R0T2X",
     url: "https://github.com",
     requestedAt: "2026-12-10T08:12:00Z",
-    result: { status: "COMPLETED", accessibility: 0.92, performance: null },
+    status: "COMPLETED",
+    accessibilityScore: 0.92,
+    performanceScore: null,
+    errorCode: null,
   },
   {
     id: "01JF3K8Z5Q9X7V2M4N6P8R0T3Y",
     url: "https://intranet.example.kr",
     requestedAt: "2026-12-09T06:20:00Z",
-    result: { status: "FAILED", errorCode: "ERRORED_DOCUMENT_REQUEST" },
+    status: "FAILED",
+    accessibilityScore: null,
+    performanceScore: null,
+    errorCode: "ERRORED_DOCUMENT_REQUEST",
   },
   {
     id: "01JF3K8Z5Q9X7V2M4N6P8R0T4Z",
     url: "https://www.gov.kr",
     requestedAt: "2026-12-09T05:02:00Z",
-    result: { status: "UNSEEN" },
+    status: "PENDING",
+    accessibilityScore: null,
+    performanceScore: null,
+    errorCode: null,
   },
 ];
 
-function Harness({ initial }: { initial: RecentAudit[] }) {
+function Harness({ initial }: { initial: AuditHistoryItem[] }) {
   const [audits, setAudits] = useState(initial);
   return (
     <RecentAudits
       audits={audits}
+      isLoading={false}
+      onRetry={() => {}}
+      removeError={null}
       onRemove={(id) => setAudits((all) => all.filter((audit) => audit.id !== id))}
     />
   );
 }
 
 /** 리포트 링크가 실제 경로로 만들어지도록 최소 라우터 안에서 그린다 */
-function renderTable(initial: RecentAudit[]) {
+function renderTable(initial: AuditHistoryItem[]) {
   const root = createRootRoute({ component: () => <Harness initial={initial} /> });
   const report = createRoute({ getParentRoute: () => root, path: "/audits/$auditId" });
   const router = createRouter({
@@ -72,16 +87,17 @@ function rowTexts(table: HTMLElement) {
 }
 
 describe("RecentAudits", () => {
-  it("shows scores with grade words, failures, and audits whose result was not seen", async () => {
+  it("shows scores with grade words, failures, and audits still being measured", async () => {
     renderTable(AUDITS);
 
     const table = await screen.findByRole("table", { name: /최근 측정/ });
     const rows = rowTexts(table);
     expect(rows[0]?.slice(2, 4)).toEqual(["85 보통", "56 보통"]);
     expect(rows[1]?.slice(2, 4)).toEqual(["92 좋음", "점수 없음"]);
-    expect(rows[2]?.[2]).toMatch(/^측정 실패/);
-    // 서버에 묻지 않으므로 끝났는지 모르는 측정을 "측정 중"이라 하지 않는다
-    expect(rows[3]?.[2]).toBe("결과 확인 전");
+    expect(rows[2]?.[2]).toBe("측정 실패");
+    // 이유는 주소 아래에 적는다
+    expect(rows[2]?.[0]).toMatch(/^intranet\.example\.kr.*페이지를 불러오지 못했습니다/);
+    expect(rows[3]?.[2]).toBe("측정 중");
     expect(screen.getByRole("heading", { name: "최근 측정 4건" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "www.naver.com" })).toHaveAttribute(
       "href",
@@ -102,6 +118,6 @@ describe("RecentAudits", () => {
 
     await user.click(screen.getByRole("button", { name: /^github\.com .* 측정 기록 지우기$/ }));
     expect(screen.getByRole("heading", { name: "최근 측정 0건" })).toHaveFocus();
-    expect(screen.getByText("아직 요청한 측정이 없습니다.")).toBeInTheDocument();
+    expect(screen.getByText(/^기록에 남은 측정이 없습니다/)).toBeInTheDocument();
   });
 });

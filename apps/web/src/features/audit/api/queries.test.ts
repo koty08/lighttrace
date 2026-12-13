@@ -1,8 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { AUDIT_ID, pendingAudit } from "../../../test/fixtures";
-import type { Audit } from "./queries";
-import { auditQueryOptions, PENDING_POLL_INTERVAL_MS, pollInterval } from "./queries";
+import { AUDIT_ID, historyItem, pendingAudit } from "../../../test/fixtures";
+import type { Audit, AuditHistoryItem } from "./queries";
+import {
+  auditHistoryQueryOptions,
+  auditQueryOptions,
+  PENDING_POLL_INTERVAL_MS,
+  pollInterval,
+} from "./queries";
 
 describe("pollInterval", () => {
   it("polls while the audit is pending", () => {
@@ -39,5 +44,29 @@ describe("auditQueryOptions", () => {
 
   it("stops refetching a completed audit", () => {
     expect(refetchIntervalFor(pendingAudit({ status: "COMPLETED" }))).toBe(false);
+  });
+});
+
+describe("auditHistoryQueryOptions", () => {
+  function refetchIntervalFor(audits: AuditHistoryItem[]) {
+    const { queryKey, refetchInterval } = auditHistoryQueryOptions;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(queryKey, audits);
+    const query = queryClient.getQueryCache().find({ queryKey });
+    if (typeof refetchInterval !== "function" || !query) {
+      throw new Error("auditHistoryQueryOptions must poll with a refetchInterval function");
+    }
+    return refetchInterval(query as unknown as Parameters<typeof refetchInterval>[0]);
+  }
+
+  it("polls while any recent audit is still being measured", () => {
+    expect(refetchIntervalFor([historyItem(), historyItem({ status: "PENDING" })])).toBe(
+      PENDING_POLL_INTERVAL_MS,
+    );
+  });
+
+  it("does not poll once every audit has a result", () => {
+    expect(refetchIntervalFor([historyItem(), historyItem({ status: "FAILED" })])).toBe(false);
+    expect(refetchIntervalFor([])).toBe(false);
   });
 });
