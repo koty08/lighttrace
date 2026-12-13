@@ -58,8 +58,8 @@ val schemaFiles = fileTree(repoRoot.resolve("packages/schema")) {
 	include("schemas/**", "examples/**")
 }
 val workerFiles = fileTree(repoRoot) {
-	include("apps/worker/**", "packages/schema/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
-			"tsconfig.base.json", ".dockerignore")
+	include("apps/worker/**", "packages/schema/**", "packages/kwcag/package.json", "package.json", "pnpm-lock.yaml",
+			"pnpm-workspace.yaml", "tsconfig.base.json", ".dockerignore")
 	exclude("**/node_modules/**", "**/dist/**")
 }
 

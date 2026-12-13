@@ -334,6 +334,9 @@ importers:
         specifier: ^13.7.0
         version: 13.7.0(supports-color@10.2.2)
     devDependencies:
+      '@lighttrace/kwcag':
+        specifier: workspace:*
+        version: link:../../packages/kwcag
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
