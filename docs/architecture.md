@@ -50,6 +50,7 @@ LightTrace는 웹사이트의 성능·접근성을 Lighthouse로 정기 측정�
 | `apps/api`        | 사용자·측정 대상·스케줄 관리, 측정 작업 발행, 결과 저장·조회              |
 | `apps/worker`     | 큐에서 작업을 받아 Lighthouse 실행, 결과 발행. 측정 외 로직은 두지 않는다 |
 | `packages/schema` | 큐 메시지 JSON Schema. api와 worker 사이의 유일한 계약                    |
+| `packages/kwcag`  | KWCAG 검사항목 목록과 Lighthouse 접근성 audit 매핑(4.12)                  |
 | RabbitMQ          | 측정 작업 분배, 결과 전달, 처리하지 못한 메시지 보관(DLQ)                 |
 | PostgreSQL        | 사용자, 측정 대상, 측정 결과 저장                                         |
 
@@ -296,6 +297,23 @@ exchange "audit.dlx" (direct, durable)
 - **탈퇴**(`DELETE /api/v1/me`): 그 사용자의 세션을 모두 지운 뒤 사용자를 지우고, 그 사이 다른 기기에서 로그인해 생긴 세션이 있을 수 있어 세션을 한 번 더 지운다. 측정은 주인 없는 측정으로 남아 리포트 링크가 계속 열린다. 측정까지 지울지는 정하지 않았다
 - **키가 없을 때**: 공급자 키(`GITHUB_CLIENT_ID` 등)가 없어도 api는 뜨고 그 공급자로만 로그인할 수 없다. `GET /api/v1/auth/providers`가 로그인할 수 있는 공급자를 알려 준다. Spring Boot 기본 OAuth 설정은 등록이 없으면 저장소를 만들지 않고 빈 키를 주면 뜨지 않아, 저장소(`LoginClients`)를 직접 만든다
 
+### 4.12 KWCAG 매핑
+
+- **결정**: KWCAG 2.2 검사항목 목록과 Lighthouse 접근성 audit 매핑을 `packages/kwcag`의 JSON 파일로 둔다. api가 리포트를 조회할 때 저장된 LHR에 매핑을 적용해 검사항목별 결과를 계산한다. 출처·판단 기준·고치는 법은 `packages/kwcag/README.md`
+- **기준 문서**: 국립전파연구원이 공개한 KS X OT0003:2022 원문(2022-12-28 개정). 검사항목 이름과 요구 문장을 원문 그대로 옮기고, 번호도 원문(5.1.1~8.2.1)을 쓴다. 원문에는 WCAG 성공기준과의 대응표가 없어 매핑은 우리가 판단한 것이고, 매핑마다 근거(axe 규칙의 WCAG 태그 또는 KWCAG 해설 문장)를 남긴다
+- **두 단계 관계**: `violation`은 audit이 실패하면 검사항목 위반으로 세고, `related`(best-practice·experimental·AAA 규칙, Lighthouse manual audit)는 확인을 권할 뿐 위반으로 세지 않는다. KWCAG 해설이 다루는 best-practice(건너뛰기 링크 등)를 버리지 않으면서, 검사항목 위반을 부풀리지 않기 위해서다. 고려한 "WCAG 태그가 있는 것만 잇기"는 단순하지만 해설이 명시한 단서를 잃고, "관련되면 모두 위반"은 heading-order 실패를 6.4.2 위반으로 세는 식으로 과장한다
+- **데이터 위치** (9절의 열린 질문)
+  - 고려한 선택지
+    - Java 코드(enum·Map): 타입 검사가 되지만 판단과 문구가 코드에 섞여 검토하기 어렵다
+    - DB 테이블(Flyway): 배포 없이 바꿀 수 있지만 관리 화면이 없으면 결국 마이그레이션으로 고치고, 테스트에 DB가 필요하다
+    - api 리소스 JSON: 가장 단순하지만, Lighthouse 변경 감지가 Lighthouse가 설치된 worker에서 이 파일을 읽어야 해 api 안에 두기 어색하다
+  - 이유: 매핑 판단은 PR의 JSON diff로 검토하고, worker 테스트(설치된 Lighthouse와 비교)와 api가 같은 파일을 읽게 한다. api는 이 파일을 리소스로 복사해 읽을 예정이다(8절 6단계의 남은 것). `packages/schema`와 같은 방식이다
+- **조회할 때 계산**: 감점 장부(4.10)처럼 저장된 LHR에서 조회할 때 계산한다. 큐 메시지와 DB는 바꾸지 않고, 매핑을 고치면 이미 저장된 측정에도 바로 적용된다. 그래서 지난 리포트의 KWCAG 결과가 매핑 판에 따라 바뀔 수 있어, 리포트에 매핑 판(`revision`)을 적는다. 고려한 "저장할 때 붙이기"는 지난 리포트가 그대로 남지만, 기존 측정을 채워 넣어야 하고 매핑을 고칠 때마다 다시 계산해야 한다. 7단계 추이에서 측정이 많아져 비용이 문제가 되면 그때 캐시를 본다
+- **직접 쓴 audit 제목**: 접근성 audit 제목은 Lighthouse 한국어 번역 대신 매핑의 `title`을 쓴다(4.10의 한국어 로케일 문단). 번역에 오역과 용어 혼용이 있고, 통과·실패마다 문장이 달라서다. 통과·실패에 관계없이 규칙 형태 하나로 쓴다. 설명은 Lighthouse 것을 둔다(자세히 알아보기 링크). 성능 audit은 덮지 않는다
+- **자동 검사의 한계를 드러낸다**: 통과·실패를 내는 axe audit이 이어진 검사항목은 관계(위반·참고)와 관계없이 세어 33개 중 16개이고, 그것도 일부만 확인한다(예: 5.1.1은 대체 텍스트가 있는지만 본다). 이 가운데 6.1.2는 참고(`tabindex`)로만 이어져 있어, 실패해도 위반이 아니라 확인 권장이다. 위반이 없는 검사항목은 "위반 0건"이 아니라 "자동 검사에서 발견 없음"으로 적는다. 화면은 33개를 모두 보여 주고 검사항목마다 자동 검사가 확인하는 범위(`automatedScope`)를 적으며, "준수·통과·인증"이라는 말을 쓰지 않는다
+- **Lighthouse 변경 감지**: 매핑에 확인한 Lighthouse·axe-core 버전과 audit마다 axe 태그 스냅샷을 둔다. worker의 `test/kwcag-mapping.test.ts`가 설치된 Lighthouse의 접근성 auditRef와 axe 태그를 이 스냅샷과 비교해, Lighthouse를 올리는 PR에서 audit이 늘거나 줄거나 태그가 바뀌면 실패한다. 조회할 때도 매핑에 없는 audit은 따로 모아 보여 준다
+- **매핑하지 않는 audit**: 감점은 있지만 KWCAG 2.2에 대응 검사항목이 없는 audit(`meta-viewport`, `valid-lang`, `autocomplete-valid` 등)은 `items: []`와 이유를 적어 둔다. 매핑에 아예 없는 audit(Lighthouse가 바뀐 경우)과 구분한다
+
 ## 5. 측정 신뢰성
 
 - **점수 편차**: 같은 페이지도 실행마다 성능 점수가 흔들린다. performance를 요청하면 같은 설정으로 3회(worker `AUDIT_RUNS`) 측정해 중앙값을 저장한다. 접근성만 요청하면 점수가 실행마다 거의 같아 1회만 잰다
@@ -359,7 +377,13 @@ exchange "audit.dlx" (direct, durable)
      - web 로그인 화면·계정 화면·상단 바 계정 링크, 로그인하지 않은 측정 요청과 다시 측정, 측정 요청을 로그인 필수로 바꾸기 (4.6)
      - 최근 측정 기록: `/api/v1/me/audits`(최근 20건, 기록에서 지우기)와 측정 요청 화면의 표 (4.6, 4.11)
    - 하지 않는 것: 로그인 전 측정을 기록에 붙이기, 비공개 리포트, 계정 연결, 측정 요청 횟수 제한(8단계에서 다시 본다), 이용약관·개인정보 처리방침 화면(공개 전, 8단계)
-6. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 조항
+6. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 검사항목 (4.12)
+   - 끝난 것
+     - KWCAG 2.2 검사항목 목록과 Lighthouse 13 접근성 audit 매핑(`packages/kwcag`), 직접 쓴 audit 제목, Lighthouse 변경 감지 테스트
+   - 남은 것
+     - api: 조회할 때 검사항목별 결과 계산, 장부 행의 검사항목, 직접 쓴 제목으로 응답
+     - web: 장부의 KWCAG 열, 검사항목 33개 보기
+   - 하지 않는 것: 사람이 직접 점검하는 항목의 체크리스트 입력·저장, KWCAG 준수 인증처럼 보이는 표현
 7. 정기 측정: 스케줄링, 점수 추이 화면
 8. 배포
 
@@ -367,6 +391,6 @@ exchange "audit.dlx" (direct, durable)
 
 - ~~LHR 원본을 전부 저장할지, 필요한 필드만 저장할지~~ → 요청한 카테고리의 audit만 저장 (4.7). 성능 측정은 지표 값(`numericValue`)과 리포트에 보이는 audit의 details만 남기고 trace·filmstrip은 저장하지 않는다
 - 측정 조건(실행 횟수, Lighthouse 버전·설정)을 측정마다 기록할지. 지금은 실행 횟수(`AUDIT_RUNS`)가 결과 메시지에 없어 리포트의 "3회 측정 중앙값" 문구를 고정값으로 보여 준다. 원칙 "설정이 다른 측정을 같은 추이선에 섞지 않는다"를 지키려면 7단계 추이 전에 `audit.result` v2로 담는다
-- KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지
+- ~~KWCAG 매핑 데이터를 코드에 둘지, DB나 별도 JSON 파일로 관리할지~~ → `packages/kwcag`의 JSON 파일, 조회할 때 적용 (4.12)
 - 배포 환경 (클라우드 선택, 워커를 어디서 몇 개 돌릴지)
 - ~~사용자 인증 방식~~ → GitHub·Google OAuth와 서버 세션 (4.11)
