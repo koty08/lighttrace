@@ -6,6 +6,10 @@
   },
   "tags": [
     {
+      "name": "audit-history",
+      "description": "로그인한 사용자의 측정 기록"
+    },
+    {
       "name": "me",
       "description": "로그인한 사용자"
     },
@@ -112,6 +116,41 @@
         "responses": {
           "204": {
             "description": "탈퇴함"
+          },
+          "401": {
+            "description": "로그인하지 않음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/audits": {
+      "get": {
+        "tags": [
+          "audit-history"
+        ],
+        "summary": "내 최근 측정",
+        "description": "내가 요청한 측정을 최근 것부터 20건까지 돌려준다. 기록에서 지운 측정은 빠진다.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "최근 측정 (요청한 시각의 역순). 없으면 빈 목록",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditHistoryResponse"
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "로그인하지 않음",
@@ -285,6 +324,51 @@
           },
           "404": {
             "description": "없는 측정 ID이거나, 측정 결과에 없는 audit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/audits/{id}": {
+      "delete": {
+        "tags": [
+          "audit-history"
+        ],
+        "summary": "내 기록에서 지우기",
+        "description": "내 최근 측정에서만 뺀다. 측정은 남아 있어 리포트 링크가 계속 열린다. 이미 지운 측정을 다시 지워도 204다.",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "기록에서 지움"
+          },
+          "401": {
+            "description": "로그인하지 않음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없는 측정 ID이거나 내가 요청한 측정이 아님",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -728,6 +812,69 @@
           "name",
           "provider",
           "providerName"
+        ]
+      },
+      "AuditHistoryResponse": {
+        "type": "object",
+        "description": "내 측정 기록 한 줄. 리포트 내용은 측정 조회로 따로 받는다",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "측정 ID (ULID)",
+            "example": "01JF3K8Z5Q9X7V2M4N6P8R0T1W"
+          },
+          "url": {
+            "type": "string",
+            "description": "측정한 페이지 주소"
+          },
+          "status": {
+            "type": "string",
+            "description": "PENDING: 측정 중, COMPLETED: 완료, FAILED: 측정 불가",
+            "enum": [
+              "PENDING",
+              "COMPLETED",
+              "FAILED"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accessibilityScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "접근성 점수 (0~1). COMPLETED가 아니거나 점수를 내지 못했으면 null",
+            "example": 0.91
+          },
+          "performanceScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "성능 점수 (0~1). COMPLETED가 아니거나 점수를 내지 못했으면 null",
+            "example": 0.82
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "FAILED일 때 실패 원인 코드",
+            "example": "BLOCKED_URL"
+          }
+        },
+        "required": [
+          "accessibilityScore",
+          "errorCode",
+          "id",
+          "performanceScore",
+          "requestedAt",
+          "status",
+          "url"
         ]
       },
       "LoginProviderResponse": {

@@ -3,6 +3,7 @@ package com.lighttrace.api.audit.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import tools.jackson.databind.json.JsonMapper;
 
 class AuditServiceTests {
@@ -59,6 +61,23 @@ class AuditServiceTests {
 		then(events).should().publishEvent(event.capture());
 		assertThat(event.getValue()).isEqualTo(new AuditRequestedEvent(audit.getId(), "https://example.com",
 				List.of("performance", "accessibility"), audit.getRequestedAt()));
+	}
+
+	@Test
+	void historyIsLimitedToRecentAudits() {
+		Audit audit = Audit.request(JOB_ID, "https://example.com", REQUESTED_AT, 7L);
+		given(auditRepository.findHistory(7L, Limit.of(20))).willReturn(List.of(audit));
+
+		assertThat(service.history(7L)).containsExactly(audit);
+	}
+
+	@Test
+	void removingFromHistoryFailsWhenAuditIsNotMine() {
+		given(auditRepository.removeFromHistory(eq(JOB_ID), eq(7L), any())).willReturn(1);
+
+		service.removeFromHistory(JOB_ID, 7L);
+
+		assertThatThrownBy(() -> service.removeFromHistory(JOB_ID, 8L)).isInstanceOf(AuditNotFoundException.class);
 	}
 
 	@Test

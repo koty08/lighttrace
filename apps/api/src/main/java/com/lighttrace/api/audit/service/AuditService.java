@@ -11,6 +11,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,9 @@ public class AuditService {
 
 	/** audit.request 발행 실패 (브로커 연결 실패, 확인 거부·시간 초과) */
 	public static final String PUBLISH_FAILED = "PUBLISH_FAILED";
+
+	/** 최근 측정 기록으로 돌려주는 최대 건수 */
+	static final int HISTORY_LIMIT = 20;
 
 	private final AuditRepository auditRepository;
 
@@ -66,6 +70,20 @@ public class AuditService {
 			JsonNode lhr = jsonMapper.readTree(stored.getLhr());
 			return new AuditDetail(audit, LhrReport.lighthouseVersion(lhr), LhrReport.categories(lhr));
 		}).orElseGet(() -> new AuditDetail(audit, null, List.of()));
+	}
+
+	/** 사용자가 요청한 최근 측정. 기록에서 뺀 측정은 빠진다 */
+	@Transactional(readOnly = true)
+	public List<Audit> history(long userId) {
+		return auditRepository.findHistory(userId, Limit.of(HISTORY_LIMIT));
+	}
+
+	/** 사용자의 기록에서만 뺀다. 측정은 남아 리포트 링크가 계속 열린다. 남의 측정이면 없는 측정과 같은 오류다 */
+	@Transactional
+	public void removeFromHistory(String id, long userId) {
+		if (auditRepository.removeFromHistory(id, userId, Instant.now()) == 0) {
+			throw new AuditNotFoundException(id);
+		}
 	}
 
 	/** 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표, 성능 지표면 영향을 준 audit) */

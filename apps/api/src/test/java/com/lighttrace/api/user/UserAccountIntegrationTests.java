@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.lighttrace.api.TestcontainersConfiguration;
+import com.lighttrace.api.audit.service.AuditResult;
+import com.lighttrace.api.audit.service.AuditService;
 import com.lighttrace.api.common.config.AmqpConfig;
 import com.lighttrace.api.common.security.TestLogins;
 import com.lighttrace.api.user.domain.AppUser;
@@ -11,7 +13,9 @@ import com.lighttrace.api.user.service.UserService;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -27,10 +31,11 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 계정을 실제 PostgreSQL로 확인한다: Flyway 스키마, 측정과 사용자 연결, 탈퇴, 세션(Spring Session JDBC). OAuth 흐름은 거치지 않고
+ * 계정을 실제 PostgreSQL로 확인한다: Flyway 스키마, 측정과 사용자 연결, 측정 기록, 탈퇴, 세션(Spring Session JDBC). OAuth 흐름은 거치지 않고
  * 로그인한 principal을 넣는다 ({@link TestLogins}).
  */
 @Tag("integration")
@@ -45,6 +50,9 @@ class UserAccountIntegrationTests {
 
 	@Autowired
 	private UserService userService;
+
+	@Autowired
+	private AuditService auditService;
 
 	@Autowired
 	private FindByIndexNameSessionRepository<?> sessions;
@@ -83,6 +91,71 @@ class UserAccountIntegrationTests {
 		String mine = requestAudit(TestLogins.loginAs(userId));
 
 		assertThat(ownerOf(mine)).isEqualTo(userId);
+	}
+
+	@Test
+	void historyListsOnlyMyAuditsNewestFirst() {
+		long userId = userService.loginOrRegister("github", "1010", "기록").getId();
+		long otherId = userService.loginOrRegister("github", "1011", "다른 사람").getId();
+		String older = requestAudit(TestLogins.loginAs(userId));
+		requestAudit(TestLogins.loginAs(otherId));
+		String newer = requestAudit(TestLogins.loginAs(userId));
+		jdbc.update("update audit set status = 'COMPLETED', accessibility_score = 0.91 where id = ?", older);
+
+		var result = mvc.get().uri("/api/v1/me/audits").with(TestLogins.loginAs(userId));
+
+		assertThat(result).hasStatusOk();
+		assertThat(result).bodyJson().extractingPath("$[*].id").asArray().containsExactly(newer, older);
+		assertThat(result).bodyJson().extractingPath("$[*].status").asArray().containsExactly("PENDING", "COMPLETED");
+		assertThat(result).bodyJson().extractingPath("$[1].accessibilityScore").isEqualTo(0.91);
+	}
+
+	@Test
+	void historyKeepsOnlyTwentyMostRecent() {
+		long userId = userService.loginOrRegister("github", "1012", "많이 잰 사람").getId();
+		for (int i = 0; i < 21; i++) {
+			jdbc.update("""
+					insert into audit (id, url, status, requested_at, user_id)
+					values (?, 'https://example.com', 'COMPLETED', timestamptz '2026-12-01T00:00:00Z' + ? * interval '1 minute', ?)
+					""", "HISTORY-LIMIT-%02d".formatted(i), i, userId);
+		}
+
+		var result = mvc.get().uri("/api/v1/me/audits").with(TestLogins.loginAs(userId));
+
+		assertThat(result).bodyJson().extractingPath("$.length()").isEqualTo(20);
+		assertThat(result).bodyJson().extractingPath("$[0].id").isEqualTo("HISTORY-LIMIT-20");
+		assertThat(result).bodyJson().extractingPath("$[19].id").isEqualTo("HISTORY-LIMIT-01");
+	}
+
+	@Test
+	void removingFromHistoryKeepsReportAndLaterResult() {
+		long userId = userService.loginOrRegister("github", "1013", "지우는 사람").getId();
+		String auditId = requestAudit(TestLogins.loginAs(userId));
+
+		assertThat(removeFromHistory(auditId, userId)).hasStatus(HttpStatus.NO_CONTENT);
+		// 두 번 지워도 같다
+		assertThat(removeFromHistory(auditId, userId)).hasStatus(HttpStatus.NO_CONTENT);
+		// 측정 중에 지웠어도 결과는 저장되고 리포트 링크는 열린다
+		auditService.applyResult(new AuditResult.Succeeded(auditId, Map.of("accessibility", 0.8), null, Instant.now()));
+
+		var report = mvc.get().uri("/api/v1/audits/{id}", auditId);
+		assertThat(report).hasStatusOk();
+		assertThat(report).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+		// 결과가 왔다고 기록에 돌아오지 않는다
+		var history = mvc.get().uri("/api/v1/me/audits").with(TestLogins.loginAs(userId));
+		assertThat(history).bodyJson().extractingPath("$").asArray().isEmpty();
+	}
+
+	@Test
+	void cannotRemoveAuditOfAnotherUser() {
+		long ownerId = userService.loginOrRegister("github", "1014", "주인").getId();
+		long otherId = userService.loginOrRegister("github", "1015", "남").getId();
+		String auditId = requestAudit(TestLogins.loginAs(ownerId));
+
+		assertThat(removeFromHistory(auditId, otherId)).hasStatus(HttpStatus.NOT_FOUND);
+
+		var history = mvc.get().uri("/api/v1/me/audits").with(TestLogins.loginAs(ownerId));
+		assertThat(history).bodyJson().extractingPath("$[*].id").asArray().containsExactly(auditId);
 	}
 
 	@Test
@@ -142,6 +215,14 @@ class UserAccountIntegrationTests {
 			.exchange();
 		assertThat(created).hasStatus(HttpStatus.ACCEPTED);
 		return jsonMapper.readTree(created.getResponse().getContentAsByteArray()).path("id").asString();
+	}
+
+	private MvcTestResult removeFromHistory(String auditId, long userId) {
+		return mvc.delete()
+			.uri("/api/v1/me/audits/{id}", auditId)
+			.with(TestLogins.loginAs(userId))
+			.with(csrf())
+			.exchange();
 	}
 
 	private Long ownerOf(String auditId) {
