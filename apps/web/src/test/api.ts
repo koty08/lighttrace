@@ -17,7 +17,7 @@ interface MockApiOptions {
 
 /**
  * api 응답을 고정한다. handler가 undefined를 돌려주면 404 ProblemDetail. 내 정보(GET /api/v1/me)는 handler에 묻지 않고
- * options.me로 정한다. 테스트가 끝나면 자동으로 되돌린다
+ * options.me로 정한다. 로그인했는데 handler가 최근 측정(GET /api/v1/me/audits)을 정하지 않으면 빈 목록이다. 테스트가 끝나면 자동으로 되돌린다
  */
 export function mockApi(
   handler: (method: string, path: string) => unknown,
@@ -29,7 +29,16 @@ export function mockApi(
     if (request.method === "GET" && pathname === "/api/v1/me") {
       return options.me ? Response.json(options.me) : problem(401, "로그인이 필요합니다");
     }
-    const body = handler(request.method, pathname);
+    // handler가 Promise를 돌려주면 그것이 끝날 때 응답한다 (늦게 오는 응답을 흉내 낸다)
+    let body: unknown = await handler(request.method, pathname);
+    if (
+      body === undefined &&
+      options.me &&
+      request.method === "GET" &&
+      pathname === "/api/v1/me/audits"
+    ) {
+      body = [];
+    }
     if (body === undefined) {
       return problem(404, `없는 경로: ${pathname}`);
     }

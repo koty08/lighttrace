@@ -27,7 +27,7 @@
 
 ```
 com.lighttrace.api
-├── audit/         측정 요청, 결과 저장·조회
+├── audit/         측정 요청, 결과 저장·조회, 내 측정 기록(/api/v1/me/audits)
 │   ├── web/         컨트롤러, 요청·응답 DTO
 │   ├── service/     비즈니스 로직, 트랜잭션 경계
 │   ├── domain/      엔티티, 도메인 로직
@@ -71,6 +71,7 @@ com.lighttrace.api
 
 - 스키마 변경은 항상 Flyway 마이그레이션 파일로 한다 (`src/main/resources/db/migration/V{번호}__{설명}.sql`)
 - 이미 적용된 마이그레이션 파일은 수정하지 않는다. 바꿀 게 있으면 새 버전 파일을 추가한다
+- `audit` 행은 측정 결과 수신과 동시에 바뀔 수 있다. 결과 반영은 행을 잠그고(`findByIdForUpdate`), 다른 컬럼을 바꿀 때는 엔티티를 읽어 저장하지 말고 그 컬럼만 update한다. JPA가 모든 컬럼을 써서 도착한 결과를 되돌릴 수 있다 (`AuditRepository.removeFromHistory`)
 - `spring.jpa.hibernate.ddl-auto=validate`, `spring.jpa.open-in-view=false`를 유지한다
 
 ## 메시징 규칙

@@ -1,7 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useMe } from "../../auth";
 import { ApiError } from "../../../shared/api/client";
-import { isUnauthorized, useCreateAudit } from "../api/mutations";
+import { isUnauthorized } from "../api/errors";
+import { useCreateAudit } from "../api/mutations";
 
 const INK_BUTTON =
   "mt-3 block h-8 w-max rounded-[4px] bg-ink px-3.5 text-[13px] leading-8 font-semibold text-paper hover:bg-ink/85 disabled:opacity-60";

@@ -48,6 +48,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 최근 측정
+         * @description 내가 요청한 측정을 최근 것부터 20건까지 돌려준다. 기록에서 지운 측정은 빠진다.
+         */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/providers": {
         parameters: {
             query?: never;
@@ -143,6 +163,26 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/audits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 내 기록에서 지우기
+         * @description 내 최근 측정에서만 뺀다. 측정은 남아 있어 리포트 링크가 계속 열린다. 이미 지운 측정을 다시 지워도 204다.
+         */
+        delete: operations["remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -351,6 +391,40 @@ export interface components {
              * @example GitHub
              */
             providerName: string;
+        };
+        /** @description 내 측정 기록 한 줄. 리포트 내용은 측정 조회로 따로 받는다 */
+        AuditHistoryResponse: {
+            /**
+             * @description 측정 ID (ULID)
+             * @example 01JF3K8Z5Q9X7V2M4N6P8R0T1W
+             */
+            id: string;
+            /** @description 측정한 페이지 주소 */
+            url: string;
+            /**
+             * @description PENDING: 측정 중, COMPLETED: 완료, FAILED: 측정 불가
+             * @enum {string}
+             */
+            status: "PENDING" | "COMPLETED" | "FAILED";
+            /** Format: date-time */
+            requestedAt: string;
+            /**
+             * Format: double
+             * @description 접근성 점수 (0~1). COMPLETED가 아니거나 점수를 내지 못했으면 null
+             * @example 0.91
+             */
+            accessibilityScore: number | null;
+            /**
+             * Format: double
+             * @description 성능 점수 (0~1). COMPLETED가 아니거나 점수를 내지 못했으면 null
+             * @example 0.82
+             */
+            performanceScore: number | null;
+            /**
+             * @description FAILED일 때 실패 원인 코드
+             * @example BLOCKED_URL
+             */
+            errorCode: string | null;
         };
         /** @description 로그인할 수 있는 공급자 */
         LoginProviderResponse: {
@@ -561,6 +635,35 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 최근 측정 (요청한 시각의 역순). 없으면 빈 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AuditHistoryResponse"][];
+                };
+            };
+            /** @description 로그인하지 않음 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     providers: {
         parameters: {
             query?: never;
@@ -678,6 +781,44 @@ export interface operations {
                 };
             };
             /** @description 없는 측정 ID이거나, 측정 결과에 없는 audit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 기록에서 지움 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 로그인하지 않음 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description 없는 측정 ID이거나 내가 요청한 측정이 아님 */
             404: {
                 headers: {
                     [name: string]: unknown;

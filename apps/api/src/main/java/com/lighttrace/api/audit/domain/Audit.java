@@ -58,6 +58,13 @@ public class Audit implements Persistable<String> {
 	/** 측정을 요청한 사용자(app_user.id). 측정 요청이 로그인 필수가 되기 전의 측정과 탈퇴한 사용자의 측정은 null */
 	private Long userId;
 
+	/**
+	 * 사용자가 자기 기록에서 뺀 시각. 기록에 보이면 null. 엔티티로 바꾸지 않고
+	 * {@code AuditRepository.removeFromHistory}로만 바꾼다
+	 */
+	@Column(insertable = false, updatable = false)
+	private Instant historyRemovedAt;
+
 	/** id를 직접 정하므로 Spring Data가 merge 대신 persist하도록 새 엔티티 여부를 따로 둔다 */
 	@Transient
 	private boolean isNew = true;

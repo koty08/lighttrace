@@ -1,4 +1,4 @@
-import type { Audit } from "../features/audit";
+import type { Audit, AuditHistoryItem } from "../features/audit";
 import type { Me } from "../features/auth";
 import { COMPLETED_AUDIT } from "./data/reports";
 
@@ -43,3 +43,17 @@ export function failedAudit(overrides: Partial<Audit> = {}): Audit {
 
 /** 로그인한 사용자 */
 export const ME: Me = { name: "홍길동", provider: "github", providerName: "GitHub" };
+
+/** 최근 측정 한 줄. 기본은 점수가 모두 있는 완료 */
+export function historyItem(overrides: Partial<AuditHistoryItem> = {}): AuditHistoryItem {
+  return {
+    id: AUDIT_ID,
+    url: "https://www.naver.com",
+    status: "COMPLETED",
+    requestedAt: "2026-12-10T09:58:37Z",
+    accessibilityScore: 0.85,
+    performanceScore: 0.56,
+    errorCode: null,
+    ...overrides,
+  };
+}

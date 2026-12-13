@@ -40,18 +40,18 @@ web
 
 ## Capabilities and Constraints
 
-현재 있는 것 (`docs/architecture.md` 8절 4단계까지, 5단계 계정 진행 중):
+현재 있는 것 (`docs/architecture.md` 8절 5단계까지):
 
 - `POST /api/v1/audits`로 URL 하나의 performance·accessibility 측정 요청, `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표 조회, audit별 위반 요소(selector·snippet·explanation) 조회
 - audit 제목·설명은 Lighthouse 한국어 로케일 문구다
 - 측정 상태: `PENDING` → `COMPLETED` 또는 `FAILED`
 - 내부망·localhost 주소는 측정할 수 없다 (SSRF 차단, 막히면 400)
 - 저장되는 LHR은 요청한 카테고리의 audit만 남긴 것이다. 스크린샷·filmstrip·trace는 저장하지 않는다
-- 계정: GitHub·Google 로그인(api만, web 화면은 만드는 중). 이름과 공급자 쪽 고유 ID만 저장한다. 탈퇴하면 측정은 주인 없이 남는다
+- 계정: GitHub·Google 로그인, 최근 측정 기록(20건), 탈퇴. 측정 요청은 로그인해야 하고 리포트는 링크로 누구나 본다. 이름과 공급자 쪽 고유 ID만 저장한다. 탈퇴하면 측정은 주인 없이 남는다
 
 아직 없는 것:
 
-- 로그인 화면, 최근 측정 기록 (표 컴포넌트만 있다. 5단계 계정에서 만든다), KWCAG 매핑 (6단계), 정기 측정과 점수 추이 (7단계), 배포 (8단계)
+- KWCAG 매핑 (6단계), 정기 측정과 점수 추이 (7단계), 배포 (8단계)
 - 측정 대상 도메인
 
 범위에서 제외 (당분간): 로그인이 필요한 페이지 측정, 실사용자 데이터(RUM) 수집, 사이트 전체 자동 크롤링
