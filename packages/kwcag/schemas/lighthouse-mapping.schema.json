@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lighttrace.dev/schemas/lighthouse-mapping.schema.json",
+  "title": "Lighthouse 접근성 audit → KWCAG 검사항목 매핑",
+  "description": "Lighthouse 메이저 버전 하나의 접근성 카테고리 auditRef를 모두 적는다. 판단 기준은 README",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision", "kwcag", "lighthouse", "axeCore", "audits"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "revision": {
+      "description": "매핑 판. 매핑이나 제목을 고치면 고친 날로 바꾼다",
+      "type": "string",
+      "format": "date"
+    },
+    "kwcag": {
+      "description": "이은 KWCAG 판 (kwcag-<판>.json)",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "lighthouse": {
+      "description": "매핑을 만들 때 확인한 Lighthouse 버전",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "axeCore": {
+      "description": "그 Lighthouse가 쓰는 axe-core 버전",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "audits": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/audit" }
+    }
+  },
+  "$defs": {
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "axeTags", "items"],
+      "properties": {
+        "title": {
+          "description": "직접 쓴 제목. 통과·실패와 관계없이 규칙 형태 하나로 쓰고, Lighthouse 한국어 제목 대신 화면에 나간다",
+          "type": "string",
+          "minLength": 1
+        },
+        "axeTags": {
+          "description": "axe 규칙의 WCAG·best-practice·experimental 태그 스냅샷. Lighthouse가 직접 확인하라고 안내하는 manual audit처럼 axe 규칙이 없으면 null",
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "pattern": "^(wcag\\d+a{1,3}|wcag\\d{3,4}|best-practice|experimental)$"
+          },
+          "uniqueItems": true
+        },
+        "items": {
+          "description": "이은 검사항목. 비어 있으면 대응 검사항목이 없다고 판단한 것이고 note에 이유를 적는다",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "relation", "basis"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+              "relation": {
+                "description": "violation: 이 audit이 실패하면 검사항목 위반으로 센다. related: 실패하면 확인을 권한다",
+                "enum": ["violation", "related"]
+              },
+              "basis": {
+                "description": "판단 근거 (axe 태그 또는 KWCAG 해설)",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "note": { "description": "잇지 않은 이유 등 덧붙일 말", "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "items": { "type": "array", "maxItems": 0 } } },
+      "then": {
+        "type": "object",
+        "properties": { "note": { "type": "string" } },
+        "required": ["note"]
+      }
+    }
+  }
+}

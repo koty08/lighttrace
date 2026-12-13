@@ -1,0 +1,845 @@
+{
+  "$schema": "../schemas/lighthouse-mapping.schema.json",
+  "revision": "2026-12-13",
+  "kwcag": "2.2",
+  "lighthouse": "13.7.0",
+  "axeCore": "4.14.1",
+  "audits": {
+    "accesskeys": {
+      "title": "`accesskey` 값 중복 금지",
+      "axeTags": ["best-practice"],
+      "items": [],
+      "note": "axe best-practice 규칙. accesskey는 조합 키로 쓰는 단축키라 6.1.4(단일 문자 단축키)에 해당하지 않는다"
+    },
+    "aria-allowed-attr": {
+      "title": "역할에 허용된 ARIA 속성만 사용",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-command-name": {
+      "title": "ARIA 버튼·링크·메뉴 항목의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-conditional-attr": {
+      "title": "역할의 조건에 맞는 ARIA 속성 사용",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-deprecated-role": {
+      "title": "폐기된 ARIA 역할 사용 금지",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-dialog-name": {
+      "title": "대화상자(`dialog`·`alertdialog`)의 이름 제공",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "aria-hidden-body": {
+      "title": "`<body>`에 `aria-hidden=\"true\"` 사용 금지",
+      "axeTags": ["wcag2a", "wcag131", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-hidden-focus": {
+      "title": "숨긴 영역(`aria-hidden`) 안에 초점 받는 요소 금지",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-input-field-name": {
+      "title": "ARIA 입력란의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "violation",
+          "basis": "KWCAG 해설 7.3.2: 사용자 입력에 대응하는 레이블을 보조기술이 알 수 있게 제공"
+        },
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-meter-name": {
+      "title": "ARIA 미터(`meter`)의 이름 제공",
+      "axeTags": ["wcag2a", "wcag111"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-progressbar-name": {
+      "title": "ARIA 진행 표시줄(`progressbar`)의 이름 제공",
+      "axeTags": ["wcag2a", "wcag111"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-prohibited-attr": {
+      "title": "역할에 금지된 ARIA 속성 사용 금지",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-required-attr": {
+      "title": "역할에 필요한 ARIA 속성 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-required-children": {
+      "title": "역할에 필요한 하위 역할 포함",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.2.1: 역할·상태 정보를 접근성 API로 전달"
+        }
+      ]
+    },
+    "aria-required-parent": {
+      "title": "역할에 필요한 상위 역할 안에 배치",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.2.1: 역할·상태 정보를 접근성 API로 전달"
+        }
+      ]
+    },
+    "aria-roles": {
+      "title": "올바른 ARIA 역할 값 사용",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-text": {
+      "title": "`role=\"text\"` 안에 초점 받는 요소 금지",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "aria-toggle-field-name": {
+      "title": "ARIA 토글(체크박스·스위치 등)의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "violation",
+          "basis": "KWCAG 해설 7.3.2: 사용자 입력에 대응하는 레이블을 보조기술이 알 수 있게 제공"
+        },
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-tooltip-name": {
+      "title": "ARIA 툴팁(`tooltip`)의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-treeitem-name": {
+      "title": "ARIA 트리 항목(`treeitem`)의 이름 제공",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "aria-valid-attr-value": {
+      "title": "ARIA 속성에 올바른 값 사용",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "aria-valid-attr": {
+      "title": "올바른 ARIA 속성 이름 사용",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "button-name": {
+      "title": "버튼의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "KWCAG 해설 5.1.1: 이미지 버튼은 핵심 기능을 대체 텍스트로 제공"
+        },
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "bypass": {
+      "title": "반복 영역을 건너뛸 수단 제공",
+      "axeTags": ["wcag2a", "wcag241"],
+      "items": [
+        {
+          "id": "6.4.1",
+          "relation": "violation",
+          "basis": "WCAG 2.4.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "color-contrast": {
+      "title": "글자와 배경의 명도 대비 확보",
+      "axeTags": ["wcag2aa", "wcag143"],
+      "items": [
+        {
+          "id": "5.4.3",
+          "relation": "violation",
+          "basis": "WCAG 1.4.3 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "definition-list": {
+      "title": "정의 목록(`<dl>`)에 `<dt>`·`<dd>` 묶음만 포함",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.1.1: 요소의 중첩 관계에 오류가 없어야 함"
+        }
+      ]
+    },
+    "dlitem": {
+      "title": "`<dt>`·`<dd>`는 `<dl>` 안에 배치",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.1.1: 요소의 중첩 관계에 오류가 없어야 함"
+        }
+      ]
+    },
+    "document-title": {
+      "title": "페이지 제목(`<title>`) 제공",
+      "axeTags": ["wcag2a", "wcag242"],
+      "items": [
+        {
+          "id": "6.4.2",
+          "relation": "violation",
+          "basis": "WCAG 2.4.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "duplicate-id-aria": {
+      "title": "ARIA가 참조하는 `id` 중복 금지",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.1.1",
+          "relation": "violation",
+          "basis": "KWCAG 해설 8.1.1: id 속성값 중복 선언 금지"
+        }
+      ]
+    },
+    "form-field-multiple-labels": {
+      "title": "입력란 하나에 레이블 하나만 연결",
+      "axeTags": ["wcag2a", "wcag332"],
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "violation",
+          "basis": "WCAG 3.3.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "frame-title": {
+      "title": "프레임(`<iframe>`)의 제목 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "6.4.2",
+          "relation": "violation",
+          "basis": "KWCAG 해설 6.4.2: 웹 페이지의 모든 프레임에 제목 제공"
+        }
+      ]
+    },
+    "heading-order": {
+      "title": "제목 단계를 건너뛰지 않고 차례대로 사용",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "6.4.2",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "html-has-lang": {
+      "title": "`<html>`에 기본 언어(`lang`) 지정",
+      "axeTags": ["wcag2a", "wcag311"],
+      "items": [
+        {
+          "id": "7.1.1",
+          "relation": "violation",
+          "basis": "WCAG 3.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "html-lang-valid": {
+      "title": "`<html>`의 `lang`에 올바른 언어 코드 사용",
+      "axeTags": ["wcag2a", "wcag311"],
+      "items": [
+        {
+          "id": "7.1.1",
+          "relation": "violation",
+          "basis": "WCAG 3.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "html-xml-lang-mismatch": {
+      "title": "`<html>`의 `lang`과 `xml:lang`을 같은 언어로 지정",
+      "axeTags": ["wcag2a", "wcag311"],
+      "items": [
+        {
+          "id": "7.1.1",
+          "relation": "violation",
+          "basis": "WCAG 3.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "image-alt": {
+      "title": "이미지의 대체 텍스트(`alt`) 제공",
+      "axeTags": ["wcag2a", "wcag111"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "input-button-name": {
+      "title": "입력 버튼(`<input type=\"button\">` 등)의 이름 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "violation",
+          "basis": "WCAG 4.1.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "input-image-alt": {
+      "title": "이미지 버튼(`<input type=\"image\">`)의 대체 텍스트 제공",
+      "axeTags": ["wcag2a", "wcag111", "wcag412"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "label": {
+      "title": "입력란에 연결된 레이블 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "violation",
+          "basis": "KWCAG 해설 7.3.2: 사용자 입력에 대응하는 레이블을 보조기술이 알 수 있게 제공"
+        }
+      ]
+    },
+    "link-in-text-block": {
+      "title": "본문 속 링크를 색 말고도 구분되게 표시",
+      "axeTags": ["wcag2a", "wcag141"],
+      "items": [
+        {
+          "id": "5.4.1",
+          "relation": "violation",
+          "basis": "WCAG 1.4.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "link-name": {
+      "title": "링크의 이름 제공",
+      "axeTags": ["wcag2a", "wcag244", "wcag412"],
+      "items": [
+        {
+          "id": "6.4.3",
+          "relation": "violation",
+          "basis": "WCAG 2.4.4 (axe 규칙 태그)"
+        },
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "KWCAG 해설 5.1.1: 이미지 링크는 핵심 기능을 대체 텍스트로 제공"
+        }
+      ]
+    },
+    "list": {
+      "title": "목록(`<ul>`·`<ol>`)에 `<li>`만 포함",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.1.1: 요소의 중첩 관계에 오류가 없어야 함"
+        }
+      ]
+    },
+    "listitem": {
+      "title": "`<li>`는 `<ul>`·`<ol>`·`<menu>` 안에 배치",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "8.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그). KWCAG 해설 8.1.1: 요소의 중첩 관계에 오류가 없어야 함"
+        }
+      ]
+    },
+    "meta-refresh": {
+      "title": "`<meta http-equiv=\"refresh\">`로 자동 새로 고침·이동 금지",
+      "axeTags": ["wcag2a", "wcag221"],
+      "items": [
+        {
+          "id": "6.2.1",
+          "relation": "violation",
+          "basis": "WCAG 2.2.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "meta-viewport": {
+      "title": "화면 확대 막지 않기",
+      "axeTags": ["wcag2aa", "wcag144"],
+      "items": [],
+      "note": "WCAG 1.4.4(AA, 텍스트 크기 조정). KWCAG 2.2에 대응 검사항목이 없다"
+    },
+    "object-alt": {
+      "title": "`<object>`의 대체 텍스트 제공",
+      "axeTags": ["wcag2a", "wcag111"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "select-name": {
+      "title": "선택 목록(`<select>`)에 연결된 레이블 제공",
+      "axeTags": ["wcag2a", "wcag412"],
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "violation",
+          "basis": "KWCAG 해설 7.3.2: 사용자 입력에 대응하는 레이블을 보조기술이 알 수 있게 제공"
+        }
+      ]
+    },
+    "skip-link": {
+      "title": "건너뛰기 링크의 이동 대상 제공",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "6.4.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙. KWCAG 해설 6.4.1이 건너뛰기 링크를 명시한다"
+        }
+      ]
+    },
+    "tabindex": {
+      "title": "`tabindex`를 0보다 크게 쓰지 않기",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "6.1.2",
+          "relation": "related",
+          "basis": "axe best-practice 규칙. KWCAG 해설 6.1.2: 초점 이동 순서는 사용자가 예측하는 순서와 일치"
+        }
+      ]
+    },
+    "target-size": {
+      "title": "터치 영역의 크기와 간격 확보",
+      "axeTags": ["wcag22aa", "wcag258"],
+      "items": [
+        {
+          "id": "6.1.3",
+          "relation": "violation",
+          "basis": "WCAG 2.5.8 (axe 규칙 태그). 기준은 24×24 CSS 픽셀로, KWCAG 해설 6.1.3이 권하는 대각선 6.0mm와 다르다"
+        }
+      ]
+    },
+    "td-headers-attr": {
+      "title": "`headers` 속성은 같은 표의 셀만 참조",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "5.3.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "th-has-data-cells": {
+      "title": "제목 셀(`<th>`)이 설명하는 데이터 셀 제공",
+      "axeTags": ["wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "5.3.1",
+          "relation": "violation",
+          "basis": "WCAG 1.3.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "valid-lang": {
+      "title": "`lang` 속성에 올바른 언어 코드 사용",
+      "axeTags": ["wcag2aa", "wcag312"],
+      "items": [],
+      "note": "WCAG 3.1.2(AA, 부분 언어). KWCAG 7.1.1은 기본 언어만 요구한다"
+    },
+    "video-caption": {
+      "title": "동영상(`<video>`)의 자막 제공",
+      "axeTags": ["wcag2a", "wcag122"],
+      "items": [
+        {
+          "id": "5.2.1",
+          "relation": "violation",
+          "basis": "WCAG 1.2.2 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "landmark-one-main": {
+      "title": "주요 콘텐츠 영역(`<main>`) 제공",
+      "axeTags": ["best-practice"],
+      "items": [],
+      "note": "axe best-practice 규칙. 6.4.1의 건너뛰기 수단 중 하나지만 그것만으로 위반을 판단할 수 없어 잇지 않는다"
+    },
+    "autocomplete-valid": {
+      "title": "`autocomplete`에 올바른 값 사용",
+      "axeTags": ["wcag21aa", "wcag135"],
+      "items": [],
+      "note": "WCAG 1.3.5(AA, 입력 목적 식별). KWCAG 2.2에 대응 검사항목이 없다. 7.3.4(반복 입력 정보)는 한 과정 안의 재입력을 다룬다"
+    },
+    "presentation-role-conflict": {
+      "title": "장식 역할(`role=\"none\"`·`presentation`) 요소에 초점·전역 ARIA 속성 금지",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "svg-img-alt": {
+      "title": "이미지 역할 SVG의 대체 텍스트 제공",
+      "axeTags": ["wcag2a", "wcag111"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "violation",
+          "basis": "WCAG 1.1.1 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "focusable-controls": {
+      "title": "사용자 정의 콘트롤에 키보드로 초점 이동",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.1.1",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "interactive-element-affordance": {
+      "title": "상호작용 요소가 목적과 상태를 드러냄",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.1.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "logical-tab-order": {
+      "title": "논리적인 초점 이동 순서",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.1.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "visual-order-follows-dom": {
+      "title": "화면 배치 순서와 코드 순서 일치",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "5.3.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "focus-traps": {
+      "title": "초점이 빠져나올 수 없는 영역 금지",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.1.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "managed-focus": {
+      "title": "새로 나타난 콘텐츠로 초점 이동",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.1.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "use-landmarks": {
+      "title": "랜드마크 요소로 영역 구분",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "6.4.1",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "offscreen-content-hidden": {
+      "title": "화면 밖 콘텐츠를 보조기술에서도 숨김",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "custom-controls-labels": {
+      "title": "사용자 정의 콘트롤의 레이블 제공",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "7.3.2",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        },
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "custom-controls-roles": {
+      "title": "사용자 정의 콘트롤의 ARIA 역할 제공",
+      "axeTags": null,
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "Lighthouse가 직접 확인하라고 안내하는 항목"
+        }
+      ]
+    },
+    "table-duplicate-name": {
+      "title": "표의 `<caption>`과 `summary`를 다르게 작성",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "5.3.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "empty-heading": {
+      "title": "빈 제목 요소 금지",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "6.4.2",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "aria-allowed-role": {
+      "title": "요소에 맞는 ARIA 역할만 사용",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "8.2.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙"
+        }
+      ]
+    },
+    "image-redundant-alt": {
+      "title": "대체 텍스트에 주변 글자 되풀이 금지",
+      "axeTags": ["best-practice"],
+      "items": [
+        {
+          "id": "5.1.1",
+          "relation": "related",
+          "basis": "axe best-practice 규칙. KWCAG 해설 5.1.1: 동일한 정보가 보조기술로 반복 전달되지 않게"
+        }
+      ]
+    },
+    "identical-links-same-purpose": {
+      "title": "이름이 같은 링크는 같은 목적지로 연결",
+      "axeTags": ["wcag2aaa", "wcag249"],
+      "items": [
+        {
+          "id": "6.4.3",
+          "relation": "related",
+          "basis": "WCAG 2.4.9(AAA). KWCAG 해설 6.4.3: 다른 곳으로 가는 링크는 링크 텍스트를 다르게"
+        }
+      ]
+    },
+    "label-content-name-mismatch": {
+      "title": "보이는 레이블 글자를 이름에 포함",
+      "axeTags": ["wcag21a", "wcag253"],
+      "items": [
+        {
+          "id": "6.5.3",
+          "relation": "violation",
+          "basis": "WCAG 2.5.3 (axe 규칙 태그)"
+        }
+      ]
+    },
+    "table-fake-caption": {
+      "title": "표 제목은 병합 셀 대신 `<caption>`으로 제공",
+      "axeTags": ["experimental", "wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "5.3.1",
+          "relation": "related",
+          "basis": "axe 실험 규칙(WCAG 1.3.1). KWCAG 해설 5.3.1: 표의 내용·구조를 이해할 수 있는 정보 제공"
+        }
+      ]
+    },
+    "td-has-header": {
+      "title": "큰 표의 데이터 셀에 제목 셀 연결",
+      "axeTags": ["experimental", "wcag2a", "wcag131"],
+      "items": [
+        {
+          "id": "5.3.1",
+          "relation": "related",
+          "basis": "axe 실험 규칙(WCAG 1.3.1). KWCAG 해설 5.3.1: 제목 셀과 데이터 셀 구분"
+        }
+      ]
+    }
+  }
+}
