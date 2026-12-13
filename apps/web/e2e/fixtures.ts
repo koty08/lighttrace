@@ -46,11 +46,54 @@ export function failedAudit(): Audit {
 
 type Me = components["schemas"]["MeResponse"];
 
+type AuditHistoryItem = components["schemas"]["AuditHistoryResponse"];
+
+/** 최근 측정 네 줄: 완료, 성능 점수 없음, 실패, 측정 중 */
+export const HISTORY: AuditHistoryItem[] = [
+  {
+    id: "01JF3K8Z5Q9X7V2M4N6P8R0T4Z",
+    url: "https://www.gov.kr",
+    status: "PENDING",
+    requestedAt: "2026-12-12T02:40:00Z",
+    accessibilityScore: null,
+    performanceScore: null,
+    errorCode: null,
+  },
+  {
+    id: "01JF3K8Z5Q9X7V2M4N6P8R0T1W",
+    url: "https://www.naver.com",
+    status: "COMPLETED",
+    requestedAt: "2026-12-10T09:58:37Z",
+    accessibilityScore: 0.85,
+    performanceScore: 0.56,
+    errorCode: null,
+  },
+  {
+    id: "01JF3K8Z5Q9X7V2M4N6P8R0T2X",
+    url: "https://ko.wikipedia.org/wiki/%EC%9B%B9_%EC%A0%91%EA%B7%BC%EC%84%B1?useskin=vector-2022&uselang=ko",
+    status: "COMPLETED",
+    requestedAt: "2026-12-10T08:12:00Z",
+    accessibilityScore: 0.92,
+    performanceScore: null,
+    errorCode: null,
+  },
+  {
+    id: "01JF3K8Z5Q9X7V2M4N6P8R0T3Y",
+    url: "https://intranet.example.kr",
+    status: "FAILED",
+    requestedAt: "2026-12-09T06:20:00Z",
+    accessibilityScore: null,
+    performanceScore: null,
+    errorCode: "ERRORED_DOCUMENT_REQUEST",
+  },
+];
+
 /** 로그인한 사용자 */
 export const ME: Me = { name: "홍길동", provider: "github", providerName: "GitHub" };
 
 /**
  * /api 요청을 고정 응답으로 바꾼다. handler가 undefined를 돌려주면 404 ProblemDetail.
+ * DELETE는 handler가 값을 돌려주면 본문 없는 204다. 로그인했는데 최근 측정을 정하지 않으면 빈 목록이다.
  * 내 정보(GET /api/v1/me)는 handler에 묻지 않고 options.me로 정한다(없으면 401, 로그인하지 않음)
  */
 export async function mockApi(
@@ -71,7 +114,17 @@ export async function mockApi(
           }));
       return;
     }
-    const body = handler(request.method(), pathname);
+    if (request.method() === "DELETE") {
+      const deleted = handler("DELETE", pathname);
+      if (deleted !== undefined) {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+    }
+    let body = handler(request.method(), pathname);
+    if (body === undefined && options.me && pathname === "/api/v1/me/audits") {
+      body = [];
+    }
     if (body === undefined) {
       await route.fulfill({
         status: 404,

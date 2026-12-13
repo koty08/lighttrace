@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoA11yViolations, ME, mockApi, pendingAudit } from "./fixtures";
+import { expectNoA11yViolations, HISTORY, ME, mockApi, pendingAudit } from "./fixtures";
 
 const NEW_ID = "01JF3K9Q0000000000000000NEW";
 
@@ -58,5 +58,44 @@ for (const width of [390, 700, 1440]) {
     const table = await ledger.boundingBox();
     expect(width >= 1024 ? field!.x < table!.x : field!.y < table!.y).toBe(true);
     await expectNoA11yViolations(page);
+  });
+}
+
+for (const width of [390, 700, 1440]) {
+  test(`my recent audits fit the page and pass axe at ${width}px`, async ({ page }) => {
+    let audits = HISTORY;
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(
+      page,
+      (method, path) => {
+        if (method === "DELETE") {
+          audits = audits.filter((audit) => !path.endsWith(audit.id));
+          return {};
+        }
+        return path === "/api/v1/me/audits" ? audits : undefined;
+      },
+      { me: ME },
+    );
+    await page.goto("/");
+
+    const table = page.getByRole("table", { name: /^최근 측정/ });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    await expectNoA11yViolations(page);
+
+    // 예시 장부는 접혀 있다가 제목을 누르면 열린다
+    const example = page.getByRole("table", { name: /예시 리포트/ });
+    await expect(example).toHaveCount(0);
+    await page.getByRole("button", { name: "리포트는 통장처럼 읽습니다" }).click();
+    await expect(example).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // 지운 줄의 다음 줄로 포커스가 간다
+    await page.getByRole("button", { name: /^www\.naver\.com .* 지우기$/ }).press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByRole("link", { name: /^ko\.wikipedia\.org/ })).toBeFocused();
   });
 }
