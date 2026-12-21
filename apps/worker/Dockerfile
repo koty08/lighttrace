@@ -10,6 +10,8 @@ WORKDIR /repo
 # 의존성 설치 레이어를 소스 변경과 분리해 캐시한다
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/schema/package.json packages/schema/
+# worker 테스트만 쓰는 devDependency지만, 설치 때 workspace 패키지를 찾을 수 있어야 한다
+COPY packages/kwcag/package.json packages/kwcag/
 COPY apps/worker/package.json apps/worker/
 RUN pnpm install --frozen-lockfile
 

@@ -15,6 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `apps/worker` — Node (TypeScript). Lighthouse 측정 전용 워커. API 서버와 별도 프로세스로 실행. 세부 규칙은 `.claude/rules/worker.md`
 - `apps/web` — React (TypeScript). 측정 요청, 리포트, 점수 추이 화면. 세부 규칙은 `apps/web/CLAUDE.md`
 - `packages/schema` — api와 worker가 주고받는 큐 메시지의 JSON Schema. 두 앱 사이의 유일한 계약. 버전 규칙은 `packages/schema/README.md`
+- `packages/kwcag` — KWCAG 2.2 검사항목 목록과 Lighthouse 접근성 audit 매핑(JSON). 출처·매핑 기준·Lighthouse를 올릴 때의 절차는 `packages/kwcag/README.md`
 - `infra/docker-compose.yml` — RabbitMQ, PostgreSQL. 큐·exchange·DLX는 여기서 선언하지 않고 api의 AMQP 설정에서만 선언한다
 - `docs` — 설계 문서. `architecture.md`에 구조와 기술 결정(선택지와 이유)을 기록한다
 
@@ -22,7 +23,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
 
 ### 현재 진행 상태
 
-`docs/architecture.md` 8절의 5단계(계정)까지 끝났고 다음은 6단계(KWCAG 매핑)다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit`·`user` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사, 보안)이 있고 `target`은 아직 없다. 로그인은 GitHub·Google OAuth와 PostgreSQL 세션이고(`docs/architecture.md` 4.11), `/api/v1/me`로 내 정보 조회·탈퇴를, `/api/v1/me/audits`로 내 최근 측정 20건 조회와 기록에서 지우기를 한다. 측정 요청은 로그인해야 하고 측정에 사용자를 기록하며, 리포트 조회는 로그인 없이 된다. web에는 로그인 화면(`/login`), 계정 화면(`/account`, 로그아웃·삭제), 상단 바 계정 링크가 있다. 스케줄링은 7단계다. web은 측정 요청 화면(`/`, 주소 입력, 로그인했으면 최근 측정 표, 예시 장부), 결과 리포트 화면(`/audits/$auditId`, 감점 장부, 성능 지표 행의 원인 audit 목록), 상단 바의 측정 요청 입력까지 됐다. 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
+`docs/architecture.md` 8절의 5단계(계정)까지 끝났고 6단계(KWCAG 매핑, 4.12)를 하고 있다. 매핑 데이터(`packages/kwcag`)와 Lighthouse 변경 감지 테스트(worker `test/kwcag-mapping.test.ts`)까지 됐고, api 조회 계산과 web 화면이 남았다. `POST /api/v1/audits`로 URL 하나의 성능·접근성 측정을 요청하고 `GET /api/v1/audits/{id}`로 카테고리별 점수·감점 내역·성능 지표를, `GET /api/v1/audits/{id}/lighthouse-audits/{lighthouseAuditId}`로 audit 하나의 위반 요소를 조회한다(4단계에서 확장). worker는 성능 점수가 가운데인 실행을 3회 중에서 고르고, 실패하면 재시도 후 FAILED를 보내며, 내부망 주소는 api·worker 양쪽에서 막는다. api에는 `audit`·`user` 도메인과 `common`(AMQP 설정, 에러 처리, URL 검사, 보안)이 있고 `target`은 아직 없다. 로그인은 GitHub·Google OAuth와 PostgreSQL 세션이고(`docs/architecture.md` 4.11), `/api/v1/me`로 내 정보 조회·탈퇴를, `/api/v1/me/audits`로 내 최근 측정 20건 조회와 기록에서 지우기를 한다. 측정 요청은 로그인해야 하고 측정에 사용자를 기록하며, 리포트 조회는 로그인 없이 된다. web에는 로그인 화면(`/login`), 계정 화면(`/account`, 로그아웃·삭제), 상단 바 계정 링크가 있다. 스케줄링은 7단계다. web은 측정 요청 화면(`/`, 주소 입력, 로그인했으면 최근 측정 표, 예시 장부), 결과 리포트 화면(`/audits/$auditId`, 감점 장부, 성능 지표 행의 원인 audit 목록), 상단 바의 측정 요청 입력까지 됐다. 시각 규칙은 `apps/web/DESIGN.md`. `apps/api/CLAUDE.md`와 `apps/web/CLAUDE.md`의 패키지·폴더 구조는 앞으로 만들 목표 구조이니, 파일이 이미 있다고 가정하지 말고 확인한다.
 
 ## 측정 흐름
 

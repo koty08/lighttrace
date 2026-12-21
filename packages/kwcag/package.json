@@ -1,0 +1,25 @@
+{
+  "name": "@lighttrace/kwcag",
+  "version": "0.0.0",
+  "private": true,
+  "description": "KWCAG 검사항목 목록과 Lighthouse 접근성 audit 매핑",
+  "type": "module",
+  "exports": {
+    "./kwcag-2.2.json": "./data/kwcag-2.2.json",
+    "./lighthouse-13.json": "./data/lighthouse-13.json"
+  },
+  "files": [
+    "data",
+    "schemas"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "vitest": "^5.1.2"
+  }
+}
