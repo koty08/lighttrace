@@ -17,7 +17,9 @@ import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class OpenApiConfigTests {
@@ -62,6 +64,23 @@ class OpenApiConfigTests {
 
 	private static Content json(Schema<?> schema) {
 		return new Content().addMediaType("application/json", new MediaType().schema(schema));
+	}
+
+	@Test
+	void nullableEnumAcceptsNullInItsValues() {
+		Schema<String> nullable = new Schema<>();
+		nullable.setTypes(Set.of("string", "null"));
+		nullable.setEnum(new ArrayList<>(List.of("NO_KWCAG_ITEM", "NOT_IN_MAPPING")));
+		Schema<String> required = new Schema<>();
+		required.setTypes(Set.of("string"));
+		required.setEnum(new ArrayList<>(List.of("VIOLATION", "RELATED")));
+
+		OpenApiConfig.allowNullInEnum(nullable);
+		OpenApiConfig.allowNullInEnum(nullable);
+		OpenApiConfig.allowNullInEnum(required);
+
+		assertThat(nullable.getEnum()).containsExactly("NO_KWCAG_ITEM", "NOT_IN_MAPPING", null);
+		assertThat(required.getEnum()).containsExactly("VIOLATION", "RELATED");
 	}
 
 }

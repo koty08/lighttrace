@@ -36,10 +36,18 @@ class OpenApiDocsTests {
 		JsonNode deduction = schemas.path("DeductionResponse");
 		assertThat(deduction.path("required").valueStream().map(JsonNode::asString))
 			.containsExactlyInAnyOrder("id", "title", "score", "scoreDisplayMode", "weight", "deduction", "nodeCount",
-					"displayValue");
+					"displayValue", "kwcag");
 		assertThat(deduction.path("properties").path("id").path("type").asString()).isEqualTo("string");
 		assertThat(deduction.path("properties").path("deduction").path("type").valueStream().map(JsonNode::asString))
 			.containsExactly("number", "null");
+
+		// null이 될 수 있는 enum은 enum 값에도 null이 있다 (JSON Schema로 응답을 검증해도 걸리지 않게)
+		assertThat(schemas.path("KwcagLinkResponse")
+			.path("properties")
+			.path("unmappedReason")
+			.path("enum")
+			.valueStream()
+			.map(v -> v.isNull() ? null : v.asString())).containsExactly("NO_KWCAG_ITEM", "NOT_IN_MAPPING", null);
 
 		JsonNode audit = schemas.path("AuditResponse");
 		assertThat(audit.path("properties").path("status").path("type").asString()).isEqualTo("string");

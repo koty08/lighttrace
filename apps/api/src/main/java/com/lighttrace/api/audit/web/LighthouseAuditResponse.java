@@ -1,20 +1,23 @@
 package com.lighttrace.api.audit.web;
 
 import com.lighttrace.api.audit.service.LighthouseAuditDetail;
+import com.lighttrace.api.audit.web.KwcagResponse.KwcagLinkResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 @Schema(description = "측정 결과에 담긴 Lighthouse audit 하나의 상세")
-public record LighthouseAuditResponse(@Schema(example = "image-alt") String id, @Nullable String title,
-		@Schema(description = "왜 문제인지 설명하는 Lighthouse 문구. 마크다운 링크([글자](주소))와 코드(`코드`)를 담는다")
+public record LighthouseAuditResponse(@Schema(example = "image-alt") String id,
+		@Schema(description = "접근성 audit이면 KWCAG 매핑에 직접 쓴 제목(코드는 `코드`), 아니면 Lighthouse 제목") @Nullable String title,
+		@Schema(description = "왜 문제인지 설명하는 Lighthouse 문구. 마크다운 링크([글자](주소))와 코드(`코드`)를 담는다. 접근성 audit도 Lighthouse 것을 그대로 쓴다")
 		@Nullable String description,
 		@Schema(description = "audit 점수 (0~1). 통과/실패가 없거나 오류면 null") @Nullable Double score,
 		@Schema(example = "binary") @Nullable String scoreDisplayMode, @Nullable String displayValue,
 		@Schema(description = "details에서 찾은 요소. 표 한 행에서 처음 나오는 요소 하나씩과, 표 밖에 놓인 요소(LCP 요소 등). 접근성 audit이면 위반 요소, 성능 audit이면 관련 요소다") List<NodeResponse> nodes,
 		@Schema(description = "위반 요소만으로 이루어지지 않은 details 표 (성능 audit의 리소스 목록 등)") List<TableResponse> tables,
 		@Schema(description = "성능 지표 audit이면 그 지표에 영향을 준 audit. 지표가 아니면 null")
-		@Nullable MetricContributorsResponse contributors) {
+		@Nullable MetricContributorsResponse contributors,
+		@Schema(description = "접근성 audit이면 이어진 KWCAG 검사항목, 아니면 null") @Nullable KwcagLinkResponse kwcag) {
 
 	@Schema(description = "성능 지표에 영향을 준 audit (Lighthouse 리포트의 지표 필터와 같은 기준)")
 	public record MetricContributorsResponse(
@@ -80,7 +83,8 @@ public record LighthouseAuditResponse(@Schema(example = "image-alt") String id, 
 									.stream()
 									.map(c -> new ContributorResponse(c.id(), c.title(), c.score(), c.scoreDisplayMode(),
 											c.savings(), c.displayValue()))
-									.toList()));
+									.toList()),
+				KwcagLinkResponse.from(d.kwcag()));
 	}
 
 }

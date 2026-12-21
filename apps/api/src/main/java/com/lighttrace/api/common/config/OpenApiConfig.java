@@ -57,8 +57,23 @@ class OpenApiConfig {
 				if (properties != null && !OPTIONAL_PROPERTY_SCHEMAS.contains(name)) {
 					schema.setRequired(new ArrayList<>(properties.keySet()));
 				}
+				if (properties != null) {
+					properties.values().forEach(OpenApiConfig::allowNullInEnum);
+				}
 			}
 		};
+	}
+
+	/**
+	 * null이 될 수 있는 enum 필드({@code type: [string, null]})의 enum에 null을 넣는다. springdoc은 type에만 null을 더해,
+	 * JSON Schema로 응답을 검증하면 null 값이 enum에서 걸린다. 생성된 TS 타입은 그대로다({@code "A" | "B" | null}).
+	 */
+	@SuppressWarnings("unchecked")
+	static void allowNullInEnum(Schema<?> property) {
+		if (property.getTypes() != null && property.getTypes().contains("null") && property.getEnum() != null
+				&& !property.getEnum().contains(null)) {
+			((List<Object>) property.getEnum()).add(null);
+		}
 	}
 
 	/** 로그아웃은 컨트롤러가 아니라 Spring Security 필터(SecurityConfig)가 처리하므로 문서에 직접 넣는다 */

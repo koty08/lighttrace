@@ -23,6 +23,7 @@ export function pendingAudit(overrides: Partial<Audit> = {}): Audit {
     scores: null,
     lighthouseVersion: null,
     categories: [],
+    kwcag: null,
     error: null,
     ...overrides,
   };

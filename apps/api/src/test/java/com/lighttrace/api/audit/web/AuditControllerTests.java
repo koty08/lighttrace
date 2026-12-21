@@ -11,6 +11,17 @@ import com.lighttrace.api.audit.service.AuditDetail.CategoryReport;
 import com.lighttrace.api.audit.service.AuditDetail.Deduction;
 import com.lighttrace.api.audit.service.AuditNotFoundException;
 import com.lighttrace.api.audit.service.AuditService;
+import com.lighttrace.api.audit.service.KwcagResult;
+import com.lighttrace.api.audit.service.KwcagResult.AuditOutcome;
+import com.lighttrace.api.audit.service.KwcagResult.Guideline;
+import com.lighttrace.api.audit.service.KwcagResult.Item;
+import com.lighttrace.api.audit.service.KwcagResult.ItemRef;
+import com.lighttrace.api.audit.service.KwcagResult.ItemStatus;
+import com.lighttrace.api.audit.service.KwcagResult.Link;
+import com.lighttrace.api.audit.service.KwcagResult.LinkedAudit;
+import com.lighttrace.api.audit.service.KwcagResult.Principle;
+import com.lighttrace.api.audit.service.KwcagResult.UnmappedAudit;
+import com.lighttrace.api.audit.service.KwcagResult.UnmappedReason;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Cell;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Contributor;
@@ -23,6 +34,9 @@ import com.lighttrace.api.common.security.TestLogins;
 import com.lighttrace.api.common.security.WebSecuritySlice;
 import com.lighttrace.api.common.url.HostResolver;
 import com.lighttrace.api.common.url.UrlPolicyConfig;
+import com.lighttrace.api.kwcag.KwcagCatalog.Mapping;
+import com.lighttrace.api.kwcag.KwcagCatalog.Relation;
+import com.lighttrace.api.kwcag.KwcagCatalog.Standard;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Instant;
@@ -171,7 +185,7 @@ class AuditControllerTests {
 	void getIsOpenWithoutLogin() {
 		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(
 				Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"), 7L), null,
-				List.of()));
+				List.of(), null));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
 
@@ -186,8 +200,10 @@ class AuditControllerTests {
 		audit.complete(Map.of("accessibility", 0.78), Instant.parse("2026-12-08T09:01:12Z"));
 		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(audit, "13.7.0",
 				List.of(new CategoryReport("accessibility", "접근성", 0.78, 20,
-						List.of(new Deduction("image-alt", "alt 없음", 0.0, "binary", 10, 6.1, 2, null)), List.of(),
-						List.of()))));
+						List.of(new Deduction("image-alt", "이미지의 대체 텍스트(`alt`) 제공", 0.0, "binary", 10, 6.1, 2, null,
+								new Link(List.of(new ItemRef("5.1.1", Relation.VIOLATION)), null))),
+						List.of(), List.of())),
+				null));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
 
@@ -200,13 +216,74 @@ class AuditControllerTests {
 		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].id").isEqualTo("image-alt");
 		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].deduction").isEqualTo(6.1);
 		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].nodeCount").isEqualTo(2);
+		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].kwcag.items[0].id").isEqualTo("5.1.1");
+		assertThat(result).bodyJson()
+			.extractingPath("$.categories[0].deductions[0].kwcag.items[0].relation")
+			.isEqualTo("VIOLATION");
+		assertThat(result).bodyJson().extractingPath("$.categories[0].deductions[0].kwcag.unmappedReason").isNull();
+		assertThat(result).bodyJson().extractingPath("$.kwcag").isNull();
 		assertThat(result).bodyJson().extractingPath("$.measuredAt").isEqualTo("2026-12-08T09:01:12Z");
+	}
+
+	@Test
+	void getReturnsKwcagItemsWithEveryField() {
+		Audit audit = Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z"));
+		audit.complete(Map.of("accessibility", 0.78), Instant.parse("2026-12-08T09:01:12Z"));
+		// 숫자 필드마다 다른 값을 넣어 자리가 바뀌면 드러나게 한다
+		KwcagResult kwcag = new KwcagResult(
+				new Standard("KS X OT0003:2022", "한국형 웹 콘텐츠 접근성 지침 2.2", "2.2", "2022-12-28"),
+				new Mapping("2026-12-13", "2.2", "13.7.0", "4.14.1"), false,
+				List.of(new Principle("5", "인식의 용이성",
+						List.of(new Guideline("5.1", "대체 텍스트",
+								List.of(new Item("5.1.1", "적절한 대체 텍스트 제공", "요구 문장", "자동 검사 범위", ItemStatus.VIOLATION,
+										List.of(new LinkedAudit("image-alt", "이미지의 대체 텍스트(`alt`) 제공", Relation.VIOLATION,
+												"WCAG 1.1.1", AuditOutcome.FAILED, 0.25, 3, 4.5)))))))),
+				List.of(new UnmappedAudit("meta-viewport", "화면 확대 막지 않기", UnmappedReason.NO_KWCAG_ITEM, "WCAG 1.4.4",
+						AuditOutcome.FAILED, 0.5, 7, 1.25)));
+		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(audit, "12.8.2", List.of(), kwcag));
+
+		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
+
+		assertThat(result).hasStatusOk();
+		var json = assertThat(result).bodyJson();
+		json.extractingPath("$.kwcag.standard.id").isEqualTo("KS X OT0003:2022");
+		json.extractingPath("$.kwcag.standard.version").isEqualTo("2.2");
+		json.extractingPath("$.kwcag.standard.revisedAt").isEqualTo("2022-12-28");
+		json.extractingPath("$.kwcag.mapping.revision").isEqualTo("2026-12-13");
+		json.extractingPath("$.kwcag.mapping.lighthouse").isEqualTo("13.7.0");
+		json.extractingPath("$.kwcag.mapping.axeCore").isEqualTo("4.14.1");
+		json.extractingPath("$.kwcag.lighthouseMajorMatches").isEqualTo(false);
+		json.extractingPath("$.kwcag.principles[0].name").isEqualTo("인식의 용이성");
+		json.extractingPath("$.kwcag.principles[0].guidelines[0].id").isEqualTo("5.1");
+		String item = "$.kwcag.principles[0].guidelines[0].items[0]";
+		json.extractingPath(item + ".id").isEqualTo("5.1.1");
+		json.extractingPath(item + ".name").isEqualTo("적절한 대체 텍스트 제공");
+		json.extractingPath(item + ".requirement").isEqualTo("요구 문장");
+		json.extractingPath(item + ".automatedScope").isEqualTo("자동 검사 범위");
+		json.extractingPath(item + ".status").isEqualTo("VIOLATION");
+		json.extractingPath(item + ".audits[0].id").isEqualTo("image-alt");
+		json.extractingPath(item + ".audits[0].title").isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+		json.extractingPath(item + ".audits[0].relation").isEqualTo("VIOLATION");
+		json.extractingPath(item + ".audits[0].basis").isEqualTo("WCAG 1.1.1");
+		json.extractingPath(item + ".audits[0].outcome").isEqualTo("FAILED");
+		json.extractingPath(item + ".audits[0].score").isEqualTo(0.25);
+		json.extractingPath(item + ".audits[0].nodeCount").isEqualTo(3);
+		json.extractingPath(item + ".audits[0].deduction").isEqualTo(4.5);
+		json.extractingPath("$.kwcag.unmappedAudits[0].id").isEqualTo("meta-viewport");
+		json.extractingPath("$.kwcag.unmappedAudits[0].title").isEqualTo("화면 확대 막지 않기");
+		json.extractingPath("$.kwcag.unmappedAudits[0].reason").isEqualTo("NO_KWCAG_ITEM");
+		json.extractingPath("$.kwcag.unmappedAudits[0].note").isEqualTo("WCAG 1.4.4");
+		json.extractingPath("$.kwcag.unmappedAudits[0].outcome").isEqualTo("FAILED");
+		json.extractingPath("$.kwcag.unmappedAudits[0].score").isEqualTo(0.5);
+		json.extractingPath("$.kwcag.unmappedAudits[0].nodeCount").isEqualTo(7);
+		json.extractingPath("$.kwcag.unmappedAudits[0].deduction").isEqualTo(1.25);
 	}
 
 	@Test
 	void getPendingAuditHasEmptyCategories() {
 		given(auditService.get(JOB_ID)).willReturn(new AuditDetail(
-				Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")), null, List.of()));
+				Audit.request(JOB_ID, "https://example.com", Instant.parse("2026-12-08T09:00:00Z")), null, List.of(),
+				null));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}", JOB_ID);
 
@@ -222,7 +299,7 @@ class AuditControllerTests {
 				List.of(new Node("body > img", "<img>", "Fix any of the following", "img")),
 				List.of(new Table(List.of(new Heading("url", "주소", "url")),
 						List.of(List.of(new Cell("url", "https://example.com/a.png", null))))),
-				null));
+				null, new Link(List.of(), UnmappedReason.NOT_IN_MAPPING)));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "image-alt");
 
@@ -232,6 +309,8 @@ class AuditControllerTests {
 		assertThat(result).bodyJson().extractingPath("$.tables[0].headings[0].label").isEqualTo("주소");
 		assertThat(result).bodyJson().extractingPath("$.tables[0].rows[0][0].text").isEqualTo("https://example.com/a.png");
 		assertThat(result).bodyJson().extractingPath("$.contributors").isNull();
+		assertThat(result).bodyJson().extractingPath("$.kwcag.items").asArray().isEmpty();
+		assertThat(result).bodyJson().extractingPath("$.kwcag.unmappedReason").isEqualTo("NOT_IN_MAPPING");
 	}
 
 	@Test
@@ -239,7 +318,8 @@ class AuditControllerTests {
 		given(auditService.getLighthouseAudit(JOB_ID, "first-contentful-paint"))
 			.willReturn(new LighthouseAuditDetail("first-contentful-paint", "FCP", "설명", 0.26, "numeric", "3.1초",
 					List.of(), List.of(), new MetricContributors("FCP", true, List.of(new Contributor(
-							"render-blocking-insight", "렌더링 차단 요청", 0.0, "metricSavings", 1850, "예상 절감 1,850ms")))));
+							"render-blocking-insight", "렌더링 차단 요청", 0.0, "metricSavings", 1850, "예상 절감 1,850ms"))),
+					null));
 
 		var result = mvc.get().uri("/api/v1/audits/{id}/lighthouse-audits/{auditId}", JOB_ID, "first-contentful-paint");
 

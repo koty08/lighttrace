@@ -53,6 +53,15 @@ dependencies {
 //   e2eTest         @Tag("e2e"): 워커 이미지까지 띄워 실제 측정 흐름 전체를 확인하는 테스트
 val repoRoot = rootDir.resolve("../..").normalize()
 
+// KWCAG 검사항목 목록과 Lighthouse 접근성 audit 매핑(packages/kwcag, docs/architecture.md 4.12)을 리소스 kwcag/로 복사한다.
+// from으로 선언한 폴더는 processResources의 입력이라, JSON을 고치면 다시 복사된다
+tasks.processResources {
+	from(repoRoot.resolve("packages/kwcag/data")) {
+		include("*.json")
+		into("kwcag")
+	}
+}
+
 // 테스트가 읽는 레포의 다른 파일. 바뀌면 Gradle이 테스트를 다시 실행하도록 입력으로 선언한다
 val schemaFiles = fileTree(repoRoot.resolve("packages/schema")) {
 	include("schemas/**", "examples/**")

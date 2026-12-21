@@ -12,6 +12,10 @@ import com.lighttrace.api.audit.service.LighthouseAuditDetail.Contributor;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
+import com.lighttrace.api.audit.service.KwcagResult.ItemRef;
+import com.lighttrace.api.audit.service.KwcagResult.Link;
+import com.lighttrace.api.kwcag.KwcagCatalog;
+import com.lighttrace.api.kwcag.KwcagCatalog.Relation;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -20,6 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 class LhrReportTests {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private static final KwcagCatalog CATALOG = KwcagCatalog.load(JSON);
 
 	private static final String A11Y_LHR = """
 			{
@@ -93,7 +99,7 @@ class LhrReportTests {
 		JsonNode lhr = JSON.readTree(A11Y_LHR);
 
 		assertThat(LhrReport.lighthouseVersion(lhr)).isEqualTo("13.7.0");
-		List<CategoryReport> categories = LhrReport.categories(lhr);
+		List<CategoryReport> categories = LhrReport.categories(lhr, CATALOG);
 		assertThat(categories).hasSize(1);
 		CategoryReport a11y = categories.getFirst();
 		assertThat(a11y.id()).isEqualTo("accessibility");
@@ -112,6 +118,10 @@ class LhrReportTests {
 		assertThat(imageAlt.nodeCount()).isEqualTo(2);
 		assertThat(a11y.deductions().get(1).deduction()).isCloseTo(100.0 * 7 / 24, within(1e-9));
 
+		// 접근성 audit은 KWCAG 매핑에 직접 쓴 제목과 이어진 검사항목을 쓴다
+		assertThat(imageAlt.title()).isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+		assertThat(imageAlt.kwcag()).isEqualTo(new Link(List.of(new ItemRef("5.1.1", Relation.VIOLATION)), null));
+
 		// 감점 합계와 점수를 더하면 100 (Lighthouse가 점수를 소수 둘째 자리로 반올림한 만큼만 어긋난다)
 		double total = a11y.deductions().stream().mapToDouble(Deduction::deduction).sum();
 		assertThat(total + a11y.score() * 100).isCloseTo(100, within(0.5));
@@ -119,7 +129,7 @@ class LhrReportTests {
 
 	@Test
 	void performanceSplitsDeductionsSuggestionsAndMetrics() {
-		CategoryReport performance = LhrReport.categories(JSON.readTree(PERFORMANCE_LHR)).getFirst();
+		CategoryReport performance = LhrReport.categories(JSON.readTree(PERFORMANCE_LHR), CATALOG).getFirst();
 
 		assertThat(performance.score()).isNull();
 		assertThat(performance.passedCount()).isEqualTo(2);
@@ -135,7 +145,10 @@ class LhrReportTests {
 		// 가중치 0이고 통과하지 못한 audit만, hidden 그룹은 빼고
 		assertThat(performance.suggestions())
 			.containsExactly(new Suggestion("image-delivery-insight", "이미지 전송 개선", 0.0, "metricSavings", 0,
-					"예상 절감 120KiB"));
+					"예상 절감 120KiB", null));
+		// 성능 audit은 Lighthouse 제목 그대로이고 KWCAG 검사항목이 없다
+		assertThat(performance.deductions()).allSatisfy(d -> assertThat(d.kwcag()).isNull());
+		assertThat(performance.deductions().getFirst().title()).isEqualTo("FCP");
 
 		assertThat(performance.metrics()).extracting(Metric::id)
 			.containsExactly("first-contentful-paint", "largest-contentful-paint", "total-blocking-time",
@@ -157,13 +170,13 @@ class LhrReportTests {
 				  "audits": {} }
 				""");
 
-		assertThat(LhrReport.categories(lhr)).extracting(CategoryReport::id)
+		assertThat(LhrReport.categories(lhr, CATALOG)).extracting(CategoryReport::id)
 			.containsExactly("accessibility", "performance", "best-practices", "seo");
 	}
 
 	@Test
 	void lhrWithoutCategoriesHasNoReports() {
-		assertThat(LhrReport.categories(JSON.readTree("{\"audits\": {}}"))).isEmpty();
+		assertThat(LhrReport.categories(JSON.readTree("{\"audits\": {}}"), CATALOG)).isEmpty();
 	}
 
 	@Test

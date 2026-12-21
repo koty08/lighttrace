@@ -111,7 +111,7 @@ describe("audit report", () => {
     const { router } = renderRoute(`/audits/${AUDIT_ID}`);
 
     const row = await screen.findByRole("button", {
-      name: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+      name: "링크의 이름 제공",
     });
     await user.click(row);
 

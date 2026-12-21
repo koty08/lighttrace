@@ -3,6 +3,7 @@
 // 성능 지표의 원인 목록(contributors)과 LCP 분석은 같은 페이지의 2026-12-11 측정에서 가져왔다
 // (12-10 측정은 worker가 metricSavings를 저장하기 전이라 원인 정보가 없다). 원인 목록은 5개로 줄였다
 import type { components } from "../../shared/api/schema";
+import { COMPLETED_KWCAG } from "./kwcag";
 
 type Audit = components["schemas"]["AuditResponse"];
 type LighthouseAudit = components["schemas"]["LighthouseAuditResponse"];
@@ -27,55 +28,64 @@ export const COMPLETED_AUDIT: Audit = {
       deductions: [
         {
           id: "aria-required-children",
-          title:
-            "하위 요소에 특정 `[role]`을(를) 포함해야 하는 ARIA `[role]` 지원 요소에 일부 또는 전체 하위 요소가 누락되었습니다.",
+          title: "역할에 필요한 하위 역할 포함",
           score: 0,
           scoreDisplayMode: "binary",
           weight: 10,
           deduction: 4.5455,
           nodeCount: 1,
           displayValue: null,
+          kwcag: { items: [{ id: "8.2.1", relation: "VIOLATION" }], unmappedReason: null },
         },
         {
           id: "meta-viewport",
-          title:
-            '`[user-scalable="no"]`이(가) `<meta name="viewport">` 요소에서 사용되거나 `[maximum-scale]` 속성이 5보다 작음',
+          title: "화면 확대 막지 않기",
           score: 0,
           scoreDisplayMode: "binary",
           weight: 10,
           deduction: 4.5455,
           nodeCount: 1,
           displayValue: null,
+          kwcag: { items: [], unmappedReason: "NO_KWCAG_ITEM" },
         },
         {
           id: "link-name",
-          title: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+          title: "링크의 이름 제공",
           score: 0,
           scoreDisplayMode: "binary",
           weight: 7,
           deduction: 3.1818,
           nodeCount: 18,
           displayValue: null,
+          kwcag: {
+            items: [
+              { id: "6.4.3", relation: "VIOLATION" },
+              { id: "5.1.1", relation: "VIOLATION" },
+            ],
+            unmappedReason: null,
+          },
         },
         {
           id: "heading-order",
-          title: "제목 요소가 내림차순으로 표시되지 않음",
+          title: "제목 단계를 건너뛰지 않고 차례대로 사용",
           score: 0,
           scoreDisplayMode: "binary",
           weight: 3,
           deduction: 1.3636,
           nodeCount: 1,
           displayValue: null,
+          kwcag: { items: [{ id: "6.4.2", relation: "RELATED" }], unmappedReason: null },
         },
         {
           id: "landmark-one-main",
-          title: "문서에 주요 랜드마크가 없습니다.",
+          title: "주요 콘텐츠 영역(`<main>`) 제공",
           score: 0,
           scoreDisplayMode: "binary",
           weight: 3,
           deduction: 1.3636,
           nodeCount: 1,
           displayValue: null,
+          kwcag: { items: [], unmappedReason: "NO_KWCAG_ITEM" },
         },
       ],
       suggestions: [],
@@ -96,6 +106,7 @@ export const COMPLETED_AUDIT: Audit = {
           deduction: 25,
           nodeCount: 0,
           displayValue: "12.3 초",
+          kwcag: null,
         },
         {
           id: "first-contentful-paint",
@@ -106,6 +117,7 @@ export const COMPLETED_AUDIT: Audit = {
           deduction: 7.4,
           nodeCount: 0,
           displayValue: "3.9 초",
+          kwcag: null,
         },
         {
           id: "speed-index",
@@ -116,6 +128,7 @@ export const COMPLETED_AUDIT: Audit = {
           deduction: 7.1,
           nodeCount: 0,
           displayValue: "7.3 초",
+          kwcag: null,
         },
         {
           id: "total-blocking-time",
@@ -126,6 +139,7 @@ export const COMPLETED_AUDIT: Audit = {
           deduction: 4.2,
           nodeCount: 0,
           displayValue: "240 밀리초",
+          kwcag: null,
         },
       ],
       suggestions: [
@@ -136,6 +150,7 @@ export const COMPLETED_AUDIT: Audit = {
           scoreDisplayMode: "metricSavings",
           nodeCount: 0,
           displayValue: "예상 절감 용량: 687KiB",
+          kwcag: null,
         },
         {
           id: "forced-reflow-insight",
@@ -144,6 +159,7 @@ export const COMPLETED_AUDIT: Audit = {
           scoreDisplayMode: "numeric",
           nodeCount: 0,
           displayValue: null,
+          kwcag: null,
         },
         {
           id: "render-blocking-insight",
@@ -152,6 +168,7 @@ export const COMPLETED_AUDIT: Audit = {
           scoreDisplayMode: "metricSavings",
           nodeCount: 0,
           displayValue: "예상 절감 시간: 1,890밀리초",
+          kwcag: null,
         },
       ],
       metrics: [
@@ -198,12 +215,13 @@ export const COMPLETED_AUDIT: Audit = {
       ],
     },
   ],
+  kwcag: COMPLETED_KWCAG,
   error: null,
 };
 
 export const LINK_NAME_DETAIL: LighthouseAudit = {
   id: "link-name",
-  title: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+  title: "링크의 이름 제공",
   description:
     "인식하기 쉽고, 고유하고, 초점을 맞추기 쉬운 링크 텍스트(및 이미지가 링크로 사용되는 경우 이미지의 대체 텍스트)를 사용하면 스크린 리더 사용자의 탐색 환경을 개선할 수 있습니다. [링크 접근성을 높이는 방법 알아보기](https://dequeuniversity.com/rules/axe/4.14/link-name)",
   score: 0,
@@ -309,6 +327,13 @@ export const LINK_NAME_DETAIL: LighthouseAudit = {
   ],
   tables: [],
   contributors: null,
+  kwcag: {
+    items: [
+      { id: "6.4.3", relation: "VIOLATION" },
+      { id: "5.1.1", relation: "VIOLATION" },
+    ],
+    unmappedReason: null,
+  },
 };
 
 export const RENDER_BLOCKING_DETAIL: LighthouseAudit = {
@@ -412,6 +437,7 @@ export const RENDER_BLOCKING_DETAIL: LighthouseAudit = {
     },
   ],
   contributors: null,
+  kwcag: null,
 };
 
 export const LCP_DETAIL: LighthouseAudit = {
@@ -470,6 +496,7 @@ export const LCP_DETAIL: LighthouseAudit = {
       },
     ],
   },
+  kwcag: null,
 };
 
 export const SPEED_INDEX_DETAIL: LighthouseAudit = {
@@ -484,6 +511,7 @@ export const SPEED_INDEX_DETAIL: LighthouseAudit = {
   tables: [],
   // Lighthouse는 Speed Index에 metricSavings 키를 두지 않는다
   contributors: { acronym: "SI", recorded: true, audits: [] },
+  kwcag: null,
 };
 
 export const LCP_BREAKDOWN_DETAIL: LighthouseAudit = {
@@ -530,4 +558,5 @@ export const LCP_BREAKDOWN_DETAIL: LighthouseAudit = {
     },
   ],
   contributors: null,
+  kwcag: null,
 };
