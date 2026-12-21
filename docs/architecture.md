@@ -267,7 +267,7 @@ exchange "audit.dlx" (direct, durable)
   - `recorded`: 저장된 LHR에 `metricSavings`가 하나라도 있는지. worker가 이를 남기기 전에 잰 측정이면 false이고, 화면은 다시 측정을 권한다
   - 원인을 고르려면 다른 audit의 `metricSavings`를 읽어야 한다. 이때도 LHR 전체를 애플리케이션으로 옮기지 않는다: 요청한 audit이 성능 지표일 때만 jsonb 쿼리가 성능 auditRefs와 audit마다 `details`·`description`을 뺀 요약을 함께 꺼낸다(`AuditLhrRepository.findLighthouseAudit`)
   - 원인 audit을 펼친 상세는 web이 그 audit의 상세 조회로 따로 불러온다. 펼침은 화면 안의 상태라 URL의 `open`은 지표 행까지만 가리킨다
-- **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 번역 문구가 어색한 접근성 audit 제목은 6단계 KWCAG 매핑에서 직접 쓴 문구로 덮는다. axe가 만드는 `explanation`은 영어로 남을 수 있다
+- **Lighthouse 한국어 로케일**: worker가 `locale: 'ko'`로 실행해 audit 제목·설명·displayValue를 한국어로 받는다. 화면 언어가 한국어뿐이라 그대로 보여 줄 수 있고, 점수에는 영향이 없다. 접근성 audit 제목은 번역 대신 KWCAG 매핑에 직접 쓴 문구로 덮어 응답한다(감점 내역·개선 제안·audit 상세, 4.12). 설명(`description`)은 Lighthouse 것 그대로다. axe가 만드는 `explanation`은 영어로 남을 수 있다
   - Lighthouse가 만드는 다른 문구도 한국어가 된다: 측정 실패 시 `runtimeError.message`(FAILED 결과의 `error.message`로 사용자에게 그대로 나간다), `runWarnings`, 카테고리·그룹 이름
 - **고려한 선택지**: 감점 계산을 web에서 LHR 원본으로 하는 방법은 LHR 전체(수백 KB)를 브라우저로 보내야 하고, 계산 규칙이 화면 코드에 묶인다
 
@@ -307,8 +307,18 @@ exchange "audit.dlx" (direct, durable)
     - Java 코드(enum·Map): 타입 검사가 되지만 판단과 문구가 코드에 섞여 검토하기 어렵다
     - DB 테이블(Flyway): 배포 없이 바꿀 수 있지만 관리 화면이 없으면 결국 마이그레이션으로 고치고, 테스트에 DB가 필요하다
     - api 리소스 JSON: 가장 단순하지만, Lighthouse 변경 감지가 Lighthouse가 설치된 worker에서 이 파일을 읽어야 해 api 안에 두기 어색하다
-  - 이유: 매핑 판단은 PR의 JSON diff로 검토하고, worker 테스트(설치된 Lighthouse와 비교)와 api가 같은 파일을 읽게 한다. api는 이 파일을 리소스로 복사해 읽을 예정이다(8절 6단계의 남은 것). `packages/schema`와 같은 방식이다
+  - 이유: 매핑 판단은 PR의 JSON diff로 검토하고, worker 테스트(설치된 Lighthouse와 비교)와 api가 같은 파일을 읽게 한다. `packages/schema`와 같은 방식이다
+  - api는 Gradle `processResources`가 `packages/kwcag/data`를 리소스 `kwcag/`로 복사한 것을 뜰 때 한 번 읽는다(`kwcag/KwcagCatalog`). 매핑이 없는 검사항목을 가리키거나 판이 맞지 않으면 api가 뜨지 않는다. JSON Schema 검사는 `packages/kwcag` 테스트가 맡고, api는 자기가 기대는 것(ID 참조, 관계 값, 제목, 이유)만 확인한다
 - **조회할 때 계산**: 감점 장부(4.10)처럼 저장된 LHR에서 조회할 때 계산한다. 큐 메시지와 DB는 바꾸지 않고, 매핑을 고치면 이미 저장된 측정에도 바로 적용된다. 그래서 지난 리포트의 KWCAG 결과가 매핑 판에 따라 바뀔 수 있어, 리포트에 매핑 판(`revision`)을 적는다. 고려한 "저장할 때 붙이기"는 지난 리포트가 그대로 남지만, 기존 측정을 채워 넣어야 하고 매핑을 고칠 때마다 다시 계산해야 한다. 7단계 추이에서 측정이 많아져 비용이 문제가 되면 그때 캐시를 본다
+- **조회 응답** (`audit/service/KwcagReport`, `GET /api/v1/audits/{id}`의 `kwcag`)
+  - 측정의 접근성 auditRefs에 있는 audit만 본다. 측정에 접근성 카테고리가 없으면 `kwcag`는 null이다
+  - 검사항목 33개를 원문 순서(원칙 → 지침 → 검사항목)로 모두 돌려주고, 검사항목마다 이 측정에 있는 이은 audit(직접 쓴 제목, 관계, 근거, 결과, 위반 요소 수, 감점)과 상태를 담는다. 감점은 감점 장부(4.10)와 같은 값을 옮긴다
+  - audit 결과(`outcome`)는 `scoreDisplayMode`와 점수로 정한다: FAILED, ERROR, PASSED, NOT_APPLICABLE, MANUAL, INFORMATIVE. 점수를 내야 하는 audit인데 점수가 없으면 ERROR다. details가 저장되지 않은 audit(hidden 그룹은 worker가 버린다, 해당 없음·오류)은 위반 요소 수가 null(알 수 없음)이다. 감점 장부의 `nodeCount`는 같은 경우 0이라, 화면은 KWCAG 쪽 값을 믿는다
+  - 검사항목 상태는 다음 순서로 처음 맞는 것이다. 위반 관계 audit이 실패하면 VIOLATION, 위반 관계 audit에 오류가 있으면 ERROR, 참고 관계 audit만 실패하면 REVIEW, 하나라도 통과하면 NO_ISSUE_FOUND, 모두 해당 요소가 없으면 NOT_APPLICABLE, 통과·실패를 내는 audit이 없으면(manual만 이어진 경우 포함) NOT_CHECKED. ERROR를 REVIEW보다 앞에 둔 것은, 위반을 정하는 audit을 판정하지 못했으면 "발견 없음"이나 "확인 권장"만으로 적을 수 없어서다. 참고 관계 audit은 실패해도 위반이 아니므로 그 오류는 상태를 정하지 않는다(그 audit의 결과에는 ERROR로 남는다). manual·informative audit도 상태에 영향을 주지 않는다
+  - 이은 검사항목이 없는 접근성 audit은 `unmappedAudits`에 사유와 함께 모은다: `NO_KWCAG_ITEM`(매핑이 대응 검사항목 없다고 판단, note에 이유), `NOT_IN_MAPPING`(매핑에 없는 audit, Lighthouse 제목을 쓴다). 결과와 관계없이 모두 담고, 화면이 무엇을 보여 줄지 정한다
+  - 판 정보: KWCAG 판(`standard`), 매핑 판(`mapping.revision`, 확인한 Lighthouse·axe-core 버전), 측정의 Lighthouse 메이저가 매핑과 같은지(`lighthouseMajorMatches`)
+  - 접근성 카테고리의 감점 내역·개선 제안과 audit 상세에는 `kwcag`(이은 검사항목과 관계, 없으면 사유)를 붙이고 제목을 직접 쓴 것으로 바꾼다. 성능 audit은 `kwcag`가 null이고 제목도 Lighthouse 것이다. audit 상세는 LHR 전체를 읽지 않으므로, jsonb 쿼리가 그 audit이 접근성 auditRefs에 있는지를 함께 꺼낸다(`AuditLhrRepository.findLighthouseAudit`)
+  - 고려한 선택지: 검사항목 결과만 내려 주고 audit 목록은 web이 장부 데이터와 합치는 방법은 응답이 작지만, 매핑에 없는 audit의 구분과 상태 규칙이 화면 코드로 옮겨 간다
 - **직접 쓴 audit 제목**: 접근성 audit 제목은 Lighthouse 한국어 번역 대신 매핑의 `title`을 쓴다(4.10의 한국어 로케일 문단). 번역에 오역과 용어 혼용이 있고, 통과·실패마다 문장이 달라서다. 통과·실패에 관계없이 규칙 형태 하나로 쓴다. 설명은 Lighthouse 것을 둔다(자세히 알아보기 링크). 성능 audit은 덮지 않는다
 - **자동 검사의 한계를 드러낸다**: 통과·실패를 내는 axe audit이 이어진 검사항목은 관계(위반·참고)와 관계없이 세어 33개 중 16개이고, 그것도 일부만 확인한다(예: 5.1.1은 대체 텍스트가 있는지만 본다). 이 가운데 6.1.2는 참고(`tabindex`)로만 이어져 있어, 실패해도 위반이 아니라 확인 권장이다. 위반이 없는 검사항목은 "위반 0건"이 아니라 "자동 검사에서 발견 없음"으로 적는다. 화면은 33개를 모두 보여 주고 검사항목마다 자동 검사가 확인하는 범위(`automatedScope`)를 적으며, "준수·통과·인증"이라는 말을 쓰지 않는다
 - **Lighthouse 변경 감지**: 매핑에 확인한 Lighthouse·axe-core 버전과 audit마다 axe 태그 스냅샷을 둔다. worker의 `test/kwcag-mapping.test.ts`가 설치된 Lighthouse의 접근성 auditRef와 axe 태그를 이 스냅샷과 비교해, Lighthouse를 올리는 PR에서 audit이 늘거나 줄거나 태그가 바뀌면 실패한다. 조회할 때도 매핑에 없는 audit은 따로 모아 보여 준다
@@ -380,9 +390,9 @@ exchange "audit.dlx" (direct, durable)
 6. KWCAG 매핑: Lighthouse 접근성 항목 → KWCAG 검사항목 (4.12)
    - 끝난 것
      - KWCAG 2.2 검사항목 목록과 Lighthouse 13 접근성 audit 매핑(`packages/kwcag`), 직접 쓴 audit 제목, Lighthouse 변경 감지 테스트
+     - api: 조회할 때 검사항목 33개의 상태와 이은 audit, 매핑하지 않은 audit, 판 정보 계산. 장부 행과 audit 상세의 검사항목, 직접 쓴 제목으로 응답
    - 남은 것
-     - api: 조회할 때 검사항목별 결과 계산, 장부 행의 검사항목, 직접 쓴 제목으로 응답
-     - web: 장부의 KWCAG 열, 검사항목 33개 보기
+     - web: 장부의 KWCAG 열, 검사항목 33개 보기, 판 표시
    - 하지 않는 것: 사람이 직접 점검하는 항목의 체크리스트 입력·저장, KWCAG 준수 인증처럼 보이는 표현
 7. 정기 측정: 스케줄링, 점수 추이 화면
 8. 배포

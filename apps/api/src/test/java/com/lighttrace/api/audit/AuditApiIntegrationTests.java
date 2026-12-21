@@ -160,6 +160,17 @@ class AuditApiIntegrationTests {
 		assertThat(accessibility.path("deductions").path(0).path("deduction").asDouble())
 			.isCloseTo(100.0 * 10 / 17, within(1e-9));
 		assertThat(accessibility.path("deductions").path(0).path("nodeCount").asInt()).isEqualTo(1);
+		// 접근성 audit은 KWCAG 매핑의 제목과 검사항목을 쓰고, 검사항목 33개의 상태를 함께 계산한다
+		assertThat(accessibility.path("deductions").path(0).path("title").asString())
+			.isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+		assertThat(accessibility.path("deductions").path(0).path("kwcag").path("items").path(0).path("id").asString())
+			.isEqualTo("5.1.1");
+		JsonNode kwcag = audit.path("kwcag");
+		assertThat(kwcag.path("standard").path("id").asString()).isEqualTo("KS X OT0003:2022");
+		assertThat(kwcag.path("lighthouseMajorMatches").asBoolean()).isTrue();
+		JsonNode firstItem = kwcag.path("principles").path(0).path("guidelines").path(0).path("items").path(0);
+		assertThat(firstItem.path("id").asString()).isEqualTo("5.1.1");
+		assertThat(firstItem.path("status").asString()).isEqualTo("VIOLATION");
 		// LHR이 문자열이 아니라 jsonb 객체로 저장된다
 		assertThat(jdbc.queryForObject(
 				"select lhr -> 'audits' -> 'image-alt' -> 'details' -> 'items' -> 0 -> 'node' ->> 'selector'"
@@ -285,7 +296,9 @@ class AuditApiIntegrationTests {
 
 		assertThat(result).hasStatusOk();
 		JsonNode detail = json(result.getResponse().getContentAsByteArray());
-		assertThat(detail.path("title").asString()).isEqualTo("Image elements do not have [alt] attributes");
+		// 접근성 audit이라 KWCAG 매핑의 제목과 검사항목이 붙는다 (설명은 Lighthouse 것)
+		assertThat(detail.path("title").asString()).isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+		assertThat(detail.path("kwcag").path("items").path(0).path("id").asString()).isEqualTo("5.1.1");
 		assertThat(detail.path("nodes").path(0).path("selector").asString()).isEqualTo("body > img");
 		assertThat(detail.path("nodes").path(0).path("snippet").asString()).isEqualTo("<img>");
 		// 측정 결과에 없는 audit, 결과가 아직 없는 측정, 없는 측정은 404
@@ -326,6 +339,9 @@ class AuditApiIntegrationTests {
 		JsonNode detail = json(breakdown.getResponse().getContentAsByteArray());
 		assertThat(detail.path("contributors").isNull()).isTrue();
 		assertThat(detail.path("nodes").path(0).path("selector").asString()).isEqualTo("img.hero");
+		// 성능 audit은 Lighthouse 제목 그대로이고 KWCAG 검사항목이 없다
+		assertThat(detail.path("title").asString()).isEqualTo("LCP 분석");
+		assertThat(detail.path("kwcag").isNull()).isTrue();
 	}
 
 	@Test

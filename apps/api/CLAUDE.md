@@ -35,6 +35,7 @@ com.lighttrace.api
 │   └── messaging/   audit.request 발행, audit.result·audit.dlq 수신
 ├── target/        측정 대상 URL, 정기 측정 스케줄
 ├── user/          사용자, 로그인(OAuth 사용자 → app_user), /api/v1/auth·/api/v1/me
+├── kwcag/         KWCAG 검사항목 목록과 Lighthouse 매핑(KwcagCatalog). packages/kwcag/data를 빌드가 리소스로 복사한다. 계산은 audit/service/KwcagReport
 └── common/        에러 처리, URL 검증, 공통 설정
     ├── config/      AMQP(큐·exchange·DLX 선언), JPA, OpenAPI 설정
     └── security/    SecurityConfig(인가 규칙·CSRF·OAuth), 로그인 공급자, @CurrentUserId, 사용자 세션

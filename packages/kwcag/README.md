@@ -43,7 +43,7 @@ audit 하나를 검사항목 여러 개에 이을 수 있다. 이을 때마다 `
 - 기준이 다른 검사항목:
   - 6.1.3: `target-size`는 WCAG 2.5.8의 24×24 CSS 픽셀 기준이고, KWCAG 해설은 대각선 6.0mm를 권한다
   - 8.1.1: Lighthouse는 브라우저가 고친 뒤의 DOM을 검사하므로, 태그의 열고 닫음과 속성 중복 같은 문법 오류는 보지 못한다
-  - 6.5.3: `label-content-name-mismatch`는 Lighthouse의 hidden 그룹이라 worker가 위반 요소를 버리고 결과만 남는다
+  - 6.5.3·5.3.1: `label-content-name-mismatch`(6.5.3 위반), `td-has-header`·`table-fake-caption`(5.3.1 참고)은 Lighthouse의 hidden 그룹이라 worker가 위반 요소를 버리고 결과만 남는다. 감점 장부와 개선 제안에도 나오지 않으므로, 실패하면 검사항목 보기에서만 보인다
 
 ## 직접 쓴 제목
 
@@ -78,4 +78,4 @@ worker의 `test/kwcag-mapping.test.ts`가 설치된 Lighthouse를 이 매핑과 
 1. 추가된 audit은 제목을 쓰고 위 기준으로 이은 뒤 `axeTags`를 적는다. 빠진 audit은 지운다
 2. 태그가 바뀐 audit은 판단을 다시 하고 `axeTags`를 고친다
 3. `lighthouse`, `axeCore`, `revision`을 고친다
-4. 메이저가 바뀌면 `lighthouse-<메이저>.json`을 새로 만들고 api가 읽는 파일을 바꾼다. 이전 메이저로 잰 측정은 리포트가 "매핑과 다른 Lighthouse로 잰 측정"이라고 알린다
+4. 메이저가 바뀌면 `lighthouse-<메이저>.json`을 새로 만들고 api가 읽는 파일(`KwcagCatalog.MAPPING_RESOURCE`)을 바꾼다. 이전 메이저로 잰 측정은 리포트가 "매핑과 다른 Lighthouse로 잰 측정"이라고 알린다

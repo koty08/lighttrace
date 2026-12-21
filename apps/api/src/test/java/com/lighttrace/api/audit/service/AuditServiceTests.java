@@ -14,6 +14,7 @@ import com.lighttrace.api.audit.domain.AuditLhr;
 import com.lighttrace.api.audit.domain.AuditStatus;
 import com.lighttrace.api.audit.repository.AuditLhrRepository;
 import com.lighttrace.api.audit.repository.AuditRepository;
+import com.lighttrace.api.kwcag.KwcagCatalog;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -39,8 +40,10 @@ class AuditServiceTests {
 
 	private final ApplicationEventPublisher events = mock();
 
-	private final AuditService service = new AuditService(auditRepository, auditLhrRepository, events,
-			JsonMapper.builder().build());
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final AuditService service = new AuditService(auditRepository, auditLhrRepository, events, JSON,
+			KwcagCatalog.load(JSON));
 
 	private Audit pendingAudit() {
 		Audit audit = Audit.request(JOB_ID, "https://example.com", REQUESTED_AT);
@@ -171,7 +174,18 @@ class AuditServiceTests {
 		assertThat(detail.lighthouseVersion()).isEqualTo("13.7.0");
 		assertThat(detail.categories()).singleElement()
 			.satisfies(c -> assertThat(c.deductions()).singleElement()
-				.satisfies(d -> assertThat(d.deduction()).isEqualTo(100.0)));
+				.satisfies(d -> {
+					assertThat(d.deduction()).isEqualTo(100.0);
+					assertThat(d.title()).isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+				}));
+		// 접근성 결과를 KWCAG 검사항목 기준으로도 계산한다
+		assertThat(detail.kwcag()).isNotNull();
+		assertThat(detail.kwcag().principles().getFirst().guidelines().getFirst().items().getFirst())
+			.satisfies(item -> {
+				assertThat(item.id()).isEqualTo("5.1.1");
+				assertThat(item.status()).isEqualTo(KwcagResult.ItemStatus.VIOLATION);
+				assertThat(item.audits()).singleElement().satisfies(a -> assertThat(a.deduction()).isEqualTo(100.0));
+			});
 	}
 
 	@Test
@@ -184,6 +198,7 @@ class AuditServiceTests {
 
 		assertThat(detail.lighthouseVersion()).isNull();
 		assertThat(detail.categories()).isEmpty();
+		assertThat(detail.kwcag()).isNull();
 	}
 
 	@Test
@@ -193,13 +208,16 @@ class AuditServiceTests {
 				{ "audit": { "id": "image-alt", "title": "alt 없음", "details": { "type": "table",
 				    "headings": [{ "key": "node", "valueType": "node" }],
 				    "items": [{ "node": { "type": "node", "selector": "img" } }] } },
-				  "metricContext": null }
+				  "accessibility": true, "metricContext": null }
 				"""));
 
 		LighthouseAuditDetail detail = service.getLighthouseAudit(JOB_ID, "image-alt");
 
 		assertThat(detail.nodes()).extracting(LighthouseAuditDetail.Node::selector).containsExactly("img");
 		assertThat(detail.contributors()).isNull();
+		// 접근성 audit이면 직접 쓴 제목과 이어진 검사항목
+		assertThat(detail.title()).isEqualTo("이미지의 대체 텍스트(`alt`) 제공");
+		assertThat(detail.kwcag().items()).extracting(KwcagResult.ItemRef::id).containsExactly("5.1.1");
 	}
 
 	@Test
@@ -217,6 +235,7 @@ class AuditServiceTests {
 		LighthouseAuditDetail detail = service.getLighthouseAudit(JOB_ID, "first-contentful-paint");
 
 		assertThat(detail.contributors().acronym()).isEqualTo("FCP");
+		assertThat(detail.kwcag()).isNull();
 		assertThat(detail.contributors().audits()).extracting(LighthouseAuditDetail.Contributor::id)
 			.containsExactly("render-blocking-insight");
 	}

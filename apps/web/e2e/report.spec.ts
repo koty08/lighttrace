@@ -90,7 +90,7 @@ test("J and K move through the ledger from the keyboard", async ({ page }) => {
   await page.keyboard.press("j");
 
   const third = page.getByRole("button", {
-    name: "링크에 인식 가능한 이름이 포함되어 있지 않습니다",
+    name: "링크의 이름 제공",
   });
   await expect(third).toBeFocused();
   await expect(third).toHaveAttribute("aria-expanded", "true");
@@ -149,9 +149,7 @@ for (const width of [390, 700, 1440]) {
     await page.goto(`/audits/${AUDIT_ID}`);
     const before = await columnEdges(page, /접근성 감점 내역/);
 
-    await page
-      .getByRole("button", { name: "링크에 인식 가능한 이름이 포함되어 있지 않습니다" })
-      .click();
+    await page.getByRole("button", { name: "링크의 이름 제공" }).click();
     await expect(page.getByRole("list", { name: "위반 요소 12개" })).toBeVisible();
 
     expect(await columnEdges(page, /접근성 감점 내역/)).toEqual(before);

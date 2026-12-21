@@ -5,6 +5,8 @@ import com.lighttrace.api.audit.domain.Audit;
 import com.lighttrace.api.audit.domain.AuditLhr;
 import com.lighttrace.api.audit.repository.AuditLhrRepository;
 import com.lighttrace.api.audit.repository.AuditRepository;
+import com.lighttrace.api.audit.service.AuditDetail.CategoryReport;
+import com.lighttrace.api.kwcag.KwcagCatalog;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -40,12 +42,15 @@ public class AuditService {
 
 	private final JsonMapper jsonMapper;
 
+	private final KwcagCatalog kwcagCatalog;
+
 	public AuditService(AuditRepository auditRepository, AuditLhrRepository auditLhrRepository,
-			ApplicationEventPublisher events, JsonMapper jsonMapper) {
+			ApplicationEventPublisher events, JsonMapper jsonMapper, KwcagCatalog kwcagCatalog) {
 		this.auditRepository = auditRepository;
 		this.auditLhrRepository = auditLhrRepository;
 		this.events = events;
 		this.jsonMapper = jsonMapper;
+		this.kwcagCatalog = kwcagCatalog;
 	}
 
 	/**
@@ -68,8 +73,14 @@ public class AuditService {
 		Audit audit = auditRepository.findById(id).orElseThrow(() -> new AuditNotFoundException(id));
 		return auditLhrRepository.findById(id).map(stored -> {
 			JsonNode lhr = jsonMapper.readTree(stored.getLhr());
-			return new AuditDetail(audit, LhrReport.lighthouseVersion(lhr), LhrReport.categories(lhr));
-		}).orElseGet(() -> new AuditDetail(audit, null, List.of()));
+			List<CategoryReport> categories = LhrReport.categories(lhr, kwcagCatalog);
+			CategoryReport accessibility = categories.stream()
+				.filter(c -> Audit.ACCESSIBILITY.equals(c.id()))
+				.findFirst()
+				.orElse(null);
+			return new AuditDetail(audit, LhrReport.lighthouseVersion(lhr), categories,
+					KwcagReport.of(lhr, kwcagCatalog, accessibility));
+		}).orElseGet(() -> new AuditDetail(audit, null, List.of(), null));
 	}
 
 	/** 사용자가 요청한 최근 측정. 기록에서 뺀 측정은 빠진다 */
@@ -86,7 +97,10 @@ public class AuditService {
 		}
 	}
 
-	/** 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표, 성능 지표면 영향을 준 audit) */
+	/**
+	 * 측정 결과에 담긴 Lighthouse audit 하나의 상세 (위반 요소, details 표, 성능 지표면 영향을 준 audit, 접근성 audit이면 이어진 KWCAG
+	 * 검사항목)
+	 */
 	@Transactional(readOnly = true)
 	public LighthouseAuditDetail getLighthouseAudit(String id, String lighthouseAuditId) {
 		if (!auditRepository.existsById(id)) {
@@ -94,7 +108,8 @@ public class AuditService {
 		}
 		JsonNode found = jsonMapper.readTree(auditLhrRepository.findLighthouseAudit(id, lighthouseAuditId)
 			.orElseThrow(() -> new LighthouseAuditNotFoundException(id, lighthouseAuditId)));
-		return LhrReport.lighthouseAudit(found.path("audit"), found.path("metricContext"));
+		return LhrReport.lighthouseAudit(found.path("audit"), found.path("metricContext"),
+				found.path("accessibility").asBoolean(false) ? kwcagCatalog : null);
 	}
 
 	/**

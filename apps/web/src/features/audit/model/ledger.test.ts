@@ -16,6 +16,7 @@ function deduction(
     deduction: value,
     nodeCount: 0,
     displayValue: null,
+    kwcag: null,
     ...overrides,
   };
 }

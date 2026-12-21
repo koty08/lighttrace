@@ -10,10 +10,13 @@ import com.lighttrace.api.audit.service.LighthouseAuditDetail.Heading;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.MetricContributors;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Node;
 import com.lighttrace.api.audit.service.LighthouseAuditDetail.Table;
+import com.lighttrace.api.audit.domain.Audit;
+import com.lighttrace.api.kwcag.KwcagCatalog;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.MissingNode;
 
@@ -37,7 +40,7 @@ final class LhrReport {
 	private static final String HIDDEN_GROUP = "hidden";
 
 	/** 리포트에 보여 줄 카테고리 순서 */
-	private static final List<String> CATEGORY_ORDER = List.of("accessibility", "performance");
+	private static final List<String> CATEGORY_ORDER = List.of(Audit.ACCESSIBILITY, Audit.PERFORMANCE);
 
 	private static final Set<String> TABLE_TYPES = Set.of("table", "opportunity");
 
@@ -53,11 +56,13 @@ final class LhrReport {
 	/**
 	 * 카테고리 리포트를 {@link #CATEGORY_ORDER} 순서로, 그 밖의 카테고리는 id 순으로 뒤에 둔다. jsonb는 객체 키를 길이순으로
 	 * 다시 정렬해 저장하므로 LHR의 카테고리 순서를 그대로 쓸 수 없다.
+	 * <p>
+	 * 접근성 카테고리의 감점·개선 제안은 제목을 KWCAG 매핑에 직접 쓴 것으로 바꾸고 이어진 검사항목을 붙인다 (4.12).
 	 */
-	static List<CategoryReport> categories(JsonNode lhr) {
+	static List<CategoryReport> categories(JsonNode lhr, KwcagCatalog catalog) {
 		List<CategoryReport> categories = new ArrayList<>();
 		for (JsonNode category : lhr.path("categories")) {
-			categories.add(category(category, lhr.path("audits")));
+			categories.add(category(category, lhr.path("audits"), catalog));
 		}
 		categories.sort(Comparator.comparingInt(LhrReport::categoryRank).thenComparing(CategoryReport::id));
 		return categories;
@@ -68,7 +73,8 @@ final class LhrReport {
 		return rank < 0 ? CATEGORY_ORDER.size() : rank;
 	}
 
-	private static CategoryReport category(JsonNode category, JsonNode audits) {
+	private static CategoryReport category(JsonNode category, JsonNode audits, KwcagCatalog catalog) {
+		boolean accessibility = Audit.ACCESSIBILITY.equals(category.path("id").asString(""));
 		double weightTotal = 0;
 		for (JsonNode ref : category.path("auditRefs")) {
 			weightTotal += ref.path("weight").asDouble(0);
@@ -93,21 +99,25 @@ final class LhrReport {
 				metrics.add(new Metric(id, text(audit.path("title")), number(audit.path("numericValue")),
 						text(audit.path("numericUnit")), text(audit.path("displayValue")), score));
 			}
+			String title = accessibility ? KwcagReport.title(id, text(audit.path("title")), catalog)
+					: text(audit.path("title"));
+			KwcagResult.Link kwcag = accessibility ? KwcagReport.link(id, catalog) : null;
 			if (weight > 0 && score == null && ERROR_MODE.equals(mode)) {
-				deductions.add(deduction(id, audit, null, weight, null));
+				deductions.add(deduction(id, title, audit, null, weight, null, kwcag));
 			}
 			else if (weight > 0 && score != null && SCORED_DISPLAY_MODES.contains(mode)) {
 				if (score >= 1) {
 					passed++;
 				}
 				else {
-					deductions.add(deduction(id, audit, score, weight, 100 * weight * (1 - score) / weightTotal));
+					deductions.add(deduction(id, title, audit, score, weight, 100 * weight * (1 - score) / weightTotal,
+							kwcag));
 				}
 			}
 			else if (weight == 0 && score != null && score < 1 && SCORED_DISPLAY_MODES.contains(mode)
 					&& !HIDDEN_GROUP.equals(group)) {
-				suggestions.add(new Suggestion(id, text(audit.path("title")), score, mode,
-						nodes(audit.path("details")).size(), text(audit.path("displayValue"))));
+				suggestions.add(new Suggestion(id, title, score, mode, nodes(audit.path("details")).size(),
+						text(audit.path("displayValue")), kwcag));
 			}
 		}
 		// 감점이 큰 순. 점수를 내지 못한 audit(감점 null)은 맨 뒤
@@ -118,20 +128,25 @@ final class LhrReport {
 				number(category.path("score")), passed, deductions, suggestions, metrics);
 	}
 
-	private static Deduction deduction(String id, JsonNode audit, Double score, double weight, Double deduction) {
-		return new Deduction(id, text(audit.path("title")), score, text(audit.path("scoreDisplayMode")), weight,
-				deduction, nodes(audit.path("details")).size(), text(audit.path("displayValue")));
+	private static Deduction deduction(String id, String title, JsonNode audit, Double score, double weight,
+			Double deduction, KwcagResult.Link kwcag) {
+		return new Deduction(id, title, score, text(audit.path("scoreDisplayMode")), weight, deduction,
+				nodes(audit.path("details")).size(), text(audit.path("displayValue")), kwcag);
 	}
 
+	/** 성능 등 접근성이 아닌 audit의 상세 */
 	static LighthouseAuditDetail lighthouseAudit(JsonNode audit) {
-		return lighthouseAudit(audit, MissingNode.getInstance());
+		return lighthouseAudit(audit, MissingNode.getInstance(), null);
 	}
 
 	/**
 	 * @param metricContext 그 audit이 성능 지표일 때 저장소가 함께 꺼낸 성능 auditRefs와 audit 요약
 	 * ({@code AuditLhrRepository.findLighthouseAudit}). 지표가 아니면 없다
+	 * @param catalog 접근성 카테고리의 audit이면 KWCAG 매핑(제목을 바꾸고 이어진 검사항목을 붙인다), 아니면 null
 	 */
-	static LighthouseAuditDetail lighthouseAudit(JsonNode audit, JsonNode metricContext) {
+	static LighthouseAuditDetail lighthouseAudit(JsonNode audit, JsonNode metricContext,
+			@Nullable KwcagCatalog catalog) {
+		String id = audit.path("id").asString("");
 		JsonNode details = audit.path("details");
 		List<Table> tables = new ArrayList<>();
 		for (JsonNode table : detailTables(details)) {
@@ -150,10 +165,11 @@ final class LhrReport {
 			}
 			tables.add(new Table(headings, rows));
 		}
-		return new LighthouseAuditDetail(audit.path("id").asString(""), text(audit.path("title")),
-				text(audit.path("description")), number(audit.path("score")),
+		String title = catalog == null ? text(audit.path("title"))
+				: KwcagReport.title(id, text(audit.path("title")), catalog);
+		return new LighthouseAuditDetail(id, title, text(audit.path("description")), number(audit.path("score")),
 				text(audit.path("scoreDisplayMode")), text(audit.path("displayValue")), nodes(details), tables,
-				contributors(audit.path("id").asString(""), metricContext));
+				contributors(id, metricContext), catalog == null ? null : KwcagReport.link(id, catalog));
 	}
 
 	/**
