@@ -103,4 +103,4 @@ src/
 - 라우트 단위 테스트는 `src/test/render.tsx`의 `renderRoute(path)`로 실제 라우터·loader를 거쳐 그리고, api 응답은 `src/test/api.ts`의 `mockApi`로 전역 fetch를 바꿔 고정한다(테스트가 끝나면 `setup.ts`가 되돌린다). 라우트 옆 테스트 파일(`*.test.tsx`)은 라우터 플러그인이 라우트로 보지 않는다
 - E2E(`e2e/`)는 프로덕션 빌드(`vite build && vite preview`)를 띄우고, `mockApi(page, ...)`(`page.route`)로 api 응답을 고정한다. api·worker 없이 화면과 접근성만 확인한다. 실제 측정 흐름 전체는 api의 `e2eTest`가 맡는다
 - 테스트 데이터는 생성된 타입으로 만든다 (`src/test/fixtures.ts`, `e2e/fixtures.ts`). api 응답 형식이 바뀌면 타입 검사에서 걸린다
-- 리포트 테스트 데이터는 실제 측정 결과에서 가져온 `src/test/data/reports.ts`를 단위 테스트와 E2E가 함께 쓴다. 이 파일은 `schema.d.ts` 타입만 import한다(E2E의 `tsconfig.node.json`에서도 컴파일되게)
+- 리포트 테스트 데이터는 실제 측정 결과에서 가져온 `src/test/data/reports.ts`(KWCAG 결과는 `kwcag.ts`)를 단위 테스트와 E2E가 함께 쓴다. 두 파일은 서로와 `schema.d.ts` 타입만 import한다(E2E의 `tsconfig.node.json`에서도 컴파일되게)
