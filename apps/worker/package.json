@@ -26,6 +26,6 @@
     "ajv-formats": "^3.0.1",
     "amqplib": "^2.4.3",
     "chrome-launcher": "^1.2.3",
-    "lighthouse": "^13.7.0"
+    "lighthouse": "^13.9.1"
   }
 }
