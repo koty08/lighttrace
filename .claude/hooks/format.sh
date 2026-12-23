@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PostToolUse(Edit|Write) 훅: 수정된 파일을 Prettier로 포맷한다.
-# 대상: apps/web, apps/worker, packages/schema 안의 ts/tsx/json/md. 나머지(apps/api의 Java 등)는 건너뛴다.
+# 대상: apps/web, apps/worker, packages/schema, packages/kwcag 안의 ts/tsx/json/md. 나머지(apps/api의 Java 등)는 건너뛴다.
 # 포맷에 실패해도(작성 중인 코드의 문법 오류 등) 작업을 막지 않는다. 오류는 Stop 훅의 타입 검사가 잡는다.
 set -u
 
@@ -19,7 +19,7 @@ rel="${file#"$root"/}"
 [ "$rel" != "$file" ] || exit 0 # 저장소 밖의 파일
 
 case "$rel" in
-  apps/web/* | apps/worker/* | packages/schema/*) ;;
+  apps/web/* | apps/worker/* | packages/schema/* | packages/kwcag/*) ;;
   *) exit 0 ;;
 esac
 
