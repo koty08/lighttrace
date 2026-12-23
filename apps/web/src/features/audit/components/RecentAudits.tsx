@@ -5,7 +5,7 @@ import { describeFailure } from "../model/failure";
 import { displayUrl, formatDateTime } from "../model/format";
 import { GRADE_COLOR, GRADE_LABEL, gradeOf } from "../model/grade";
 import { toPoints } from "../model/ledger";
-import { Folded, cell, foldMd, head, numeric } from "./ledgerParts";
+import { Folded, cell, foldMd, head, numeric } from "../../../shared/ui/ledger";
 
 interface RecentAuditsProps {
   /** 최근 측정. 아직 받지 못했으면 undefined */

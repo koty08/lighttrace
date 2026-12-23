@@ -5,8 +5,8 @@ import { lighthouseAuditQueryOptions } from "../api/queries";
 import type { Audit, LighthouseAudit } from "../api/queries";
 import { parseExplanation } from "../model/explanation";
 import { formatCell, formatSavings } from "../model/format";
-import { Chevron } from "./Chevron";
-import { InlineText } from "./InlineText";
+import { Chevron } from "../../../shared/ui/Chevron";
+import { InlineText } from "../../../shared/ui/InlineText";
 import { Remeasure } from "./Remeasure";
 
 const PAGE = 10;

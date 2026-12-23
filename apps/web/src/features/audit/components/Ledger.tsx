@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { ItemLinks, KWCAG_TAB, KwcagItems, KwcagTable, itemNames, statusCounts } from "../../kwcag";
 import type { Audit } from "../api/queries";
 import { describeFailure } from "../model/failure";
 import {
@@ -13,9 +14,9 @@ import { buildLedger, formatTenths } from "../model/ledger";
 import type { Category, LedgerEntry } from "../model/ledger";
 import type { ReportSearch } from "../model/search";
 import { AuditDetail } from "./AuditDetail";
-import { Chevron } from "./Chevron";
-import { InlineText } from "./InlineText";
-import { Folded, cell, foldMd, foldSm, head, numeric } from "./ledgerParts";
+import { Chevron } from "../../../shared/ui/Chevron";
+import { InlineText } from "../../../shared/ui/InlineText";
+import { Folded, cell, foldMd, foldSm, head, numeric } from "../../../shared/ui/ledger";
 import { Remeasure } from "./Remeasure";
 import { useNow } from "./useNow";
 
@@ -28,32 +29,76 @@ interface LedgerProps {
 
 interface Tab {
   id: string;
-  label: string;
+  /** 좁은 화면에서는 "감점 내역"·"검사항목"을 빼고 짧게 보여 준다(세 탭이 한 줄에 들어오게) */
+  label: ReactNode;
+}
+
+/** 좁은 화면에서 탭 이름을 줄일 때 빠지는 부분 */
+function Long({ children }: { children: ReactNode }) {
+  return <span className="max-sm:hidden">{children}</span>;
 }
 
 /**
- * 오른쪽 영역: 카테고리 탭, 감점 장부, 감점 없는 개선 제안.
+ * 오른쪽 영역: 카테고리 탭, 감점 장부, 감점 없는 개선 제안. 접근성 탭 옆에는 KWCAG 검사항목 탭이 있다.
  * 측정 중·실패일 때도 완료 화면과 같은 탭과 열로 그려, 측정이 끝나면 칸만 채워지고 격자는 움직이지 않는다
  */
 export function LedgerSection({ audit, category, search }: LedgerProps) {
+  const kwcag = audit.status === "COMPLETED" ? audit.kwcag : null;
+  const showKwcag = search.category === KWCAG_TAB && kwcag !== null && category !== undefined;
+  const shownId = showKwcag ? KWCAG_TAB : category?.id;
+
   // 장부는 측정 중이던 화면에서 측정이 끝나는 순간에만 찍힌다(.ledger-stamp). 끝난 리포트를 열거나
-  // 탭을 바꿔 행이 다시 그려질 때는 찍지 않는다. 상태 변화는 렌더 중에 비교해 첫 완료 화면부터 반영한다
+  // 탭을 바꿔 행이 다시 그려질 때는 찍지 않는다. 상태 변화는 렌더 중에 비교해 첫 완료 화면부터 반영한다.
+  // 검사항목 탭은 장부가 아니라 찍지 않는다
   const [previousStatus, setPreviousStatus] = useState(audit.status);
   const [printing, setPrinting] = useState<string | null>(null);
   if (audit.status !== previousStatus) {
     setPreviousStatus(audit.status);
-    if (previousStatus === "PENDING" && audit.status === "COMPLETED" && category) {
+    if (previousStatus === "PENDING" && audit.status === "COMPLETED" && category && !showKwcag) {
       setPrinting(category.id);
     }
-  } else if (printing !== null && category?.id !== printing) {
+  } else if (printing !== null && shownId !== printing) {
     setPrinting(null);
   }
 
   if (audit.status === "COMPLETED" && category) {
-    const tabs = audit.categories.map((candidate) => ({
-      id: candidate.id,
-      label: `${categoryName(candidate.id, candidate.title)} 감점 내역 ${candidate.deductions.length}건`,
-    }));
+    const tabs = withKwcagTab(
+      audit.categories.map((candidate) => ({
+        id: candidate.id,
+        label: (
+          <>
+            {categoryName(candidate.id, candidate.title)} <Long>감점 내역</Long>{" "}
+            {candidate.deductions.length}건
+          </>
+        ),
+      })),
+      kwcag && (
+        <>
+          KWCAG <Long>검사항목</Long> 위반 {statusCounts(kwcag).VIOLATION}개
+        </>
+      ),
+    );
+    if (showKwcag) {
+      return (
+        <LedgerFrame heading="KWCAG 검사항목">
+          <CategoryTabs auditId={audit.id} tabs={tabs} selected={KWCAG_TAB} />
+          <KwcagItems
+            auditId={audit.id}
+            kwcag={kwcag}
+            lighthouseVersion={audit.lighthouseVersion}
+            openId={search.open}
+            renderAuditDetail={(lighthouseAuditId) => (
+              <AuditDetail
+                audit={audit}
+                lighthouseAuditId={lighthouseAuditId}
+                kind="accessibility"
+                level={4}
+              />
+            )}
+          />
+        </LedgerFrame>
+      );
+    }
     return (
       <LedgerFrame>
         <CategoryTabs auditId={audit.id} tabs={tabs} selected={category.id} />
@@ -67,35 +112,77 @@ export function LedgerSection({ audit, category, search }: LedgerProps) {
       </LedgerFrame>
     );
   }
+  // 측정 중·실패: 리포트가 없으므로 api가 늘 요청하는 카테고리로 탭을 그린다. 검사항목 탭도 접근성을 재면 생긴다
   const selected =
-    REQUESTED_CATEGORIES.find((id) => id === search.category) ?? REQUESTED_CATEGORIES[0];
-  const tabs = REQUESTED_CATEGORIES.map((id) => ({
-    id,
-    label: `${categoryName(id, null)} 감점 내역`,
-  }));
+    search.category === KWCAG_TAB
+      ? KWCAG_TAB
+      : (REQUESTED_CATEGORIES.find((id) => id === search.category) ?? REQUESTED_CATEGORIES[0]);
+  const tabs = withKwcagTab(
+    REQUESTED_CATEGORIES.map((id) => ({
+      id,
+      label: (
+        <>
+          {categoryName(id, null)} <Long>감점 내역</Long>
+        </>
+      ),
+    })),
+    <>
+      KWCAG <Long>검사항목</Long>
+    </>,
+  );
+  const rows = (variant: Variant) =>
+    audit.status === "FAILED" ? (
+      <FailedRows audit={audit} variant={variant} />
+    ) : audit.status === "COMPLETED" ? (
+      <EmptyRows audit={audit} variant={variant} />
+    ) : (
+      <PendingRows audit={audit} variant={variant} />
+    );
+  if (selected === KWCAG_TAB) {
+    return (
+      <LedgerFrame heading="KWCAG 검사항목">
+        <CategoryTabs auditId={audit.id} tabs={tabs} selected={selected} />
+        <KwcagTable caption="KWCAG 검사항목">
+          <tbody>{rows("kwcag")}</tbody>
+        </KwcagTable>
+      </LedgerFrame>
+    );
+  }
   const variant = variantOf(selected);
   return (
     <LedgerFrame>
       <CategoryTabs auditId={audit.id} tabs={tabs} selected={selected} />
       <LedgerTable variant={variant} caption={`${categoryName(selected, null)} 감점 내역`}>
         <StartRow variant={variant} />
-        {audit.status === "FAILED" ? (
-          <FailedRows audit={audit} variant={variant} />
-        ) : audit.status === "COMPLETED" ? (
-          <EmptyRows audit={audit} variant={variant} />
-        ) : (
-          <PendingRows audit={audit} variant={variant} />
-        )}
+        {rows(variant)}
       </LedgerTable>
     </LedgerFrame>
   );
 }
 
-function LedgerFrame({ children }: { children: ReactNode }) {
+/** 검사항목 탭을 접근성 탭 바로 뒤에 넣는다. label이 null이면(접근성 결과가 없으면) 넣지 않는다 */
+function withKwcagTab(tabs: Tab[], label: ReactNode): Tab[] {
+  if (label === null) {
+    return tabs;
+  }
+  const index = tabs.findIndex((tab) => tab.id === "accessibility");
+  if (index === -1) {
+    return tabs;
+  }
+  return [...tabs.slice(0, index + 1), { id: KWCAG_TAB, label }, ...tabs.slice(index + 1)];
+}
+
+function LedgerFrame({
+  heading = "감점 내역",
+  children,
+}: {
+  heading?: string;
+  children: ReactNode;
+}) {
   return (
     <section aria-labelledby="ledger-heading" className="min-w-0 px-4 py-4 sm:px-8 sm:py-6">
       <h2 id="ledger-heading" className="sr-only">
-        감점 내역
+        {heading}
       </h2>
       {children}
     </section>
@@ -125,8 +212,8 @@ function CategoryTabs({
             aria-current={current ? "page" : undefined}
             className={
               current
-                ? "-mb-px shrink-0 border border-ink border-b-paper bg-paper px-4 py-2 text-sm font-bold text-ink"
-                : "shrink-0 border border-transparent px-4 py-2 text-sm text-ink-muted hover:text-ink hover:underline"
+                ? "-mb-px shrink-0 border border-ink border-b-paper bg-paper px-2.5 py-2 text-sm font-bold text-ink sm:px-4"
+                : "shrink-0 border border-transparent px-2.5 py-2 text-sm text-ink-muted hover:text-ink hover:underline sm:px-4"
             }
           >
             {tab.label}
@@ -137,9 +224,10 @@ function CategoryTabs({
   );
 }
 
-type Variant = "accessibility" | "metric";
+/** 장부 표의 열 구성. kwcag는 측정 중·실패일 때 검사항목 탭에 그리는 같은 상태 행에만 쓴다 */
+type Variant = "accessibility" | "metric" | "kwcag";
 
-function variantOf(categoryId: string): Variant {
+function variantOf(categoryId: string): "accessibility" | "metric" {
   return categoryId === "performance" ? "metric" : "accessibility";
 }
 
@@ -178,8 +266,8 @@ function LedgerTable({
           </th>
           {variant === "accessibility" && (
             <>
-              <th scope="col" className={`${head} w-56 ${foldMd}`}>
-                <Folded below="md">audit ID</Folded>
+              <th scope="col" className={`${head} w-40 ${foldMd}`}>
+                <Folded below="md">KWCAG</Folded>
               </th>
               <th scope="col" className={`${head} ${numeric} w-20 ${foldSm}`}>
                 <Folded below="sm">위반 요소</Folded>
@@ -205,10 +293,16 @@ function LedgerTable({
 }
 
 /**
- * 가운데 열(audit ID, 위반 요소, 측정값)의 빈 칸. 이 열들은 좁은 화면에서 숨으므로 colSpan으로 묶지 않고
+ * 가운데 열(KWCAG, 위반 요소, 측정값)의 빈 칸. 이 열들은 좁은 화면에서 숨으므로 colSpan으로 묶지 않고
  * 머리글과 같은 반응형 클래스로 한 칸씩 둔다 (묶으면 숨은 열만큼 뒤 칸이 밀린다)
  */
-function MiddleCells({ variant, className = cell }: { variant: Variant; className?: string }) {
+function MiddleCells({
+  variant,
+  className = cell,
+}: {
+  variant: "accessibility" | "metric";
+  className?: string;
+}) {
   if (variant === "accessibility") {
     return (
       <>
@@ -224,7 +318,13 @@ function rowIndex(index: number): React.CSSProperties {
   return { "--row": index } as React.CSSProperties;
 }
 
-function StartRow({ variant, stamped = false }: { variant: Variant; stamped?: boolean }) {
+function StartRow({
+  variant,
+  stamped = false,
+}: {
+  variant: "accessibility" | "metric";
+  stamped?: boolean;
+}) {
   return (
     <tr className={`text-ink-muted ${stamped ? stamp : ""}`} style={rowIndex(0)}>
       <td className={`${cell} ${foldSm}`} />
@@ -256,6 +356,7 @@ function CompletedLedger({
   const table = useRef<HTMLTableElement>(null);
   const rowStamp = stamped ? stamp : "";
   const ids = ledger.entries.map((entry) => entry.deduction.id);
+  const names = itemNames(audit.kwcag);
 
   function open(id: string | undefined) {
     void navigate({
@@ -315,6 +416,7 @@ function CompletedLedger({
           index={index}
           variant={variant}
           columns={columns}
+          names={names}
           expanded={entry.deduction.id === openId}
           stamped={stamped}
           onToggle={() => open(entry.deduction.id === openId ? undefined : entry.deduction.id)}
@@ -401,6 +503,7 @@ function EntryRows({
   index,
   variant,
   columns,
+  names,
   expanded,
   stamped,
   onToggle,
@@ -409,8 +512,10 @@ function EntryRows({
   audit: Audit;
   entry: LedgerEntry;
   index: number;
-  variant: Variant;
+  variant: "accessibility" | "metric";
   columns: number;
+  /** KWCAG 검사항목 번호 → 이름 */
+  names: ReadonlyMap<string, string>;
   expanded: boolean;
   stamped: boolean;
   onToggle: () => void;
@@ -418,6 +523,9 @@ function EntryRows({
 }) {
   const { deduction } = entry;
   const detailId = `detail-${deduction.id}`;
+  // 이은 검사항목 번호는 링크다. 링크가 없는 칸(사유 글자)은 다른 접는 열처럼 칸에서 읽힌다
+  const kwcagLinked = (deduction.kwcag?.items.length ?? 0) > 0;
+  const kwcagText = <ItemLinks auditId={audit.id} link={deduction.kwcag} names={names} roomy />;
   const tint = expanded ? "bg-paper-open" : "";
   return (
     <>
@@ -439,25 +547,37 @@ function EntryRows({
               <InlineText text={deduction.title ?? deduction.id} links={false} />
             </span>
           </button>
-          {/* 좁은 화면에서 접힌 열의 값을 눈으로 보이게 옮긴 줄. 화면 읽기 프로그램은 접힌 칸에서 같은 값을 읽는다 */}
-          <span aria-hidden="true" className="mt-0.5 ml-5 block text-xs text-ink-soft md:hidden">
+          {/*
+            좁은 화면에서 접힌 열의 값을 옮긴 줄. 위반 요소·측정값·KWCAG 사유 글자는 화면 읽기 프로그램이 접힌 칸에서
+            읽으므로 aria-hidden이다. KWCAG 번호는 링크라 접힌 칸에서는 빼고(보이지 않는 링크에 포커스가 가지 않게)
+            이 줄에서만 읽고 누른다
+          */}
+          <span className="mt-0.5 ml-5 block text-xs text-ink-soft md:hidden">
             {variant === "accessibility" ? (
               <>
-                <span className="whitespace-nowrap text-clause">{deduction.id}</span>
-                <span className="whitespace-nowrap sm:hidden">
+                {kwcagLinked ? kwcagText : <span aria-hidden="true">{kwcagText}</span>}
+                <span aria-hidden="true" className="whitespace-nowrap sm:hidden">
                   {" "}
                   · 위반 요소 {deduction.nodeCount}개
                 </span>
               </>
             ) : (
-              <span className="sm:hidden">{deduction.displayValue}</span>
+              <span aria-hidden="true" className="sm:hidden">
+                {deduction.displayValue}
+              </span>
             )}
           </span>
         </td>
         {variant === "accessibility" && (
           <>
-            <td className={`${cell} text-[13px] text-clause ${foldMd}`}>
-              <Folded below="md">{deduction.id}</Folded>
+            <td className={`${cell} text-[13px] ${foldMd}`}>
+              {kwcagLinked ? (
+                <span className="max-md:hidden">
+                  <ItemLinks auditId={audit.id} link={deduction.kwcag} names={names} />
+                </span>
+              ) : (
+                <Folded below="md">{kwcagText}</Folded>
+              )}
             </td>
             <td className={`${cell} ${numeric} ${foldSm}`}>
               <Folded below="sm">{deduction.nodeCount}</Folded>
@@ -484,6 +604,11 @@ function EntryRows({
         <tr id={detailId} className="bg-paper-open">
           <td className={`border-b border-rule-soft ${foldSm}`} />
           <td className="border-b border-rule-soft px-2 pt-1 pb-5 sm:px-3" colSpan={columns - 1}>
+            {variant === "accessibility" && (
+              <p className="mb-3 text-xs text-ink-soft">
+                Lighthouse audit <code>{deduction.id}</code>
+              </p>
+            )}
             <AuditDetail
               audit={audit}
               lighthouseAuditId={deduction.id}
@@ -501,18 +626,49 @@ function PendingRows({ audit, variant }: { audit: Audit; variant: Variant }) {
   const elapsed = now - new Date(audit.requestedAt).getTime();
   return (
     <tr>
-      <td className={`${cell} ${foldSm}`} />
+      <LeadCell variant={variant} />
       <td className={cell}>
         <span className="font-semibold">측정 중</span>
         <span className="mt-0.5 block text-xs text-ink-soft">
-          {formatElapsed(elapsed)} 지났습니다. 보통 1~3분 걸리고, 끝나면 이 자리에 감점 내역이
-          찍힙니다.
+          {formatElapsed(elapsed)} 지났습니다. 보통 1~3분 걸리고, 끝나면 이 자리에{" "}
+          {variant === "kwcag" ? "검사항목별 결과가 나옵니다." : "감점 내역이 찍힙니다."}
         </span>
       </td>
-      <MiddleCells variant={variant} />
-      <td className={`${cell} ${numeric} text-ink-soft`}>…</td>
-      <td className={`${cell} ${numeric} text-ink-soft`}>…</td>
+      <TailCells variant={variant} pending />
     </tr>
+  );
+}
+
+/** 측정 중·실패 행의 첫 칸. 장부는 순번(좁은 화면에서 접힘), 검사항목 표는 번호 */
+function LeadCell({ variant }: { variant: Variant }) {
+  return <td className={variant === "kwcag" ? cell : `${cell} ${foldSm}`} />;
+}
+
+/** 측정 중·실패 행의 적요 뒤 칸들. 측정 중이면 값 자리에 …, 아니면 점수 없음 */
+function TailCells({ variant, pending = false }: { variant: Variant; pending?: boolean }) {
+  if (variant === "kwcag") {
+    return (
+      <>
+        <td className={`${cell} text-ink-soft`}>{pending ? "…" : "—"}</td>
+        <td className={`${cell} ${foldSm}`} />
+      </>
+    );
+  }
+  return (
+    <>
+      <MiddleCells variant={variant} />
+      {pending ? (
+        <>
+          <td className={`${cell} ${numeric} text-ink-soft`}>…</td>
+          <td className={`${cell} ${numeric} text-ink-soft`}>…</td>
+        </>
+      ) : (
+        <>
+          <td className={cell} />
+          <td className={`${cell} ${numeric} font-bold`}>점수 없음</td>
+        </>
+      )}
+    </>
   );
 }
 
@@ -520,7 +676,7 @@ function FailedRows({ audit, variant }: { audit: Audit; variant: Variant }) {
   const error = audit.error;
   return (
     <tr className="bg-debit-wash">
-      <td className={`${cell} ${foldSm}`} />
+      <LeadCell variant={variant} />
       <td className={cell}>
         <span className="font-bold text-debit">측정 실패</span>
         {error && (
@@ -534,9 +690,7 @@ function FailedRows({ audit, variant }: { audit: Audit; variant: Variant }) {
         )}
         <Remeasure url={audit.url} />
       </td>
-      <MiddleCells variant={variant} />
-      <td className={cell} />
-      <td className={`${cell} ${numeric} font-bold`}>점수 없음</td>
+      <TailCells variant={variant} />
     </tr>
   );
 }
@@ -545,7 +699,7 @@ function FailedRows({ audit, variant }: { audit: Audit; variant: Variant }) {
 function EmptyRows({ audit, variant }: { audit: Audit; variant: Variant }) {
   return (
     <tr>
-      <td className={`${cell} ${foldSm}`} />
+      <LeadCell variant={variant} />
       <td className={cell}>
         <span className="font-semibold">리포트 내용 없음</span>
         <span className="mt-1 block text-ink">
@@ -553,9 +707,7 @@ function EmptyRows({ audit, variant }: { audit: Audit; variant: Variant }) {
         </span>
         <Remeasure url={audit.url} />
       </td>
-      <MiddleCells variant={variant} />
-      <td className={cell} />
-      <td className={`${cell} ${numeric} font-bold`}>점수 없음</td>
+      <TailCells variant={variant} />
     </tr>
   );
 }

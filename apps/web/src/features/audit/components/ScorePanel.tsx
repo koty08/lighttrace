@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { KwcagScoreLine } from "../../kwcag";
 import type { Audit } from "../api/queries";
 import { categoryName } from "../model/format";
 import { GRADE_COLOR, GRADE_LABEL, gradeOf } from "../model/grade";
@@ -22,7 +24,11 @@ export function ScorePanel({ audit }: { audit: Audit }) {
                   name={categoryName(category.id, category.title)}
                   points={toPoints(category.score)}
                   detail={`감점 ${category.deductions.length}건 · 통과 ${category.passedCount}개`}
-                />
+                >
+                  {category.id === "accessibility" && audit.kwcag && (
+                    <KwcagScoreLine auditId={audit.id} kwcag={audit.kwcag} />
+                  )}
+                </Account>
               </li>
             ))}
           </ul>
@@ -48,10 +54,13 @@ function Account({
   name,
   points,
   detail,
+  children,
 }: {
   name: string;
   points: number | null;
   detail: string;
+  /** 점수 아래 덧붙이는 줄 (접근성의 KWCAG 결과) */
+  children?: ReactNode;
 }) {
   const grade = points === null ? null : gradeOf(points);
   return (
@@ -75,6 +84,7 @@ function Account({
         </p>
       )}
       <p className="text-[13px] text-ink-soft">{detail}</p>
+      {children}
     </>
   );
 }

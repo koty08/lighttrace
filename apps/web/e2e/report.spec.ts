@@ -97,6 +97,29 @@ test("J and K move through the ledger from the keyboard", async ({ page }) => {
   await expect(page).toHaveURL(/open=link-name/);
 });
 
+test("the KWCAG tab opens from a ledger number and passes axe", async ({ page }) => {
+  await mockReport(page);
+  await page.goto(`/audits/${AUDIT_ID}`);
+
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "링크의 이름 제공" }) });
+  await row.getByRole("link", { name: /^6\.4\.3/ }).click();
+
+  await expect(page).toHaveURL(/category=kwcag&open=6\.4\.3/);
+  const item = page.getByRole("button", { name: "적절한 링크 텍스트" });
+  await expect(item).toBeFocused();
+  await expect(item).toBeInViewport();
+  await expectNoA11yViolations(page);
+
+  await page
+    .getByRole("list", { name: /위반으로 세는 audit/ })
+    .getByRole("button")
+    .click();
+  await expect(page.getByRole("list", { name: "위반 요소 12개" })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("pending and failed reports pass axe", async ({ page }) => {
   let audit = pendingAudit();
   await mockApi(page, () => audit, { me: ME });
@@ -108,6 +131,10 @@ test("pending and failed reports pass axe", async ({ page }) => {
   audit = failedAudit();
   await page.reload();
   await expect(page.getByRole("button", { name: "다시 측정" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("link", { name: "KWCAG 검사항목" }).click();
+  await expect(page.getByRole("table", { name: "KWCAG 검사항목" })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
@@ -124,10 +151,43 @@ test.describe("narrow screen", () => {
     const scoresBox = await scores.boundingBox();
     const ledgerBox = await ledger.boundingBox();
     expect(scoresBox!.y + scoresBox!.height).toBeLessThanOrEqual(ledgerBox!.y);
-    expect(scoresBox!.height).toBeLessThan(200);
+    expect(scoresBox!.height).toBeLessThan(240);
+    await expectNoA11yViolations(page);
+  });
+
+  test("the KWCAG tab fits and passes axe", async ({ page }) => {
+    await mockReport(page);
+    await page.goto(`/audits/${AUDIT_ID}?category=kwcag&open=5.1.1`);
+
+    await expect(page.getByRole("button", { name: "적절한 대체 텍스트 제공" })).toBeVisible();
+    // 세 탭이 가로로 넘치지 않고 한 줄에 다 들어온다
+    const edges = await page
+      .getByRole("navigation", { name: "카테고리" })
+      .getByRole("link")
+      .evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect().right));
+    expect(edges).toHaveLength(3);
+    expect(Math.max(...edges)).toBeLessThanOrEqual(390 - 16);
     await expectNoA11yViolations(page);
   });
 });
+
+for (const width of [390, 1440]) {
+  test(`each ledger row has its KWCAG links once, visible, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockReport(page);
+    await page.goto(`/audits/${AUDIT_ID}`);
+
+    // 넓은 화면은 KWCAG 칸, 좁은 화면은 적요 아래 줄에만 링크가 있다. 숨은 쪽 링크에는 포커스가 가지 않는다
+    const row = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("button", { name: "링크의 이름 제공" }) });
+    const links = row.getByRole("link");
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) {
+      await expect(link).toBeVisible();
+    }
+  });
+}
 
 /** 장부 머리글 칸들의 [왼쪽, 오른쪽] 위치. 숨은 열과, 펼친 상세 안에 든 표의 머리글은 빠진다 */
 async function columnEdges(page: Page, name: RegExp) {
@@ -143,6 +203,22 @@ async function columnEdges(page: Page, name: RegExp) {
 }
 
 for (const width of [390, 700, 1440]) {
+  test(`expanding a KWCAG item keeps its columns in place at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockReport(page);
+    await page.goto(`/audits/${AUDIT_ID}?category=kwcag`);
+    const before = await columnEdges(page, /KWCAG 검사항목 33개/);
+
+    await page.getByRole("button", { name: "적절한 링크 텍스트" }).click();
+    await page
+      .getByRole("list", { name: /위반으로 세는 audit/ })
+      .getByRole("button")
+      .click();
+    await expect(page.getByRole("list", { name: "위반 요소 12개" })).toBeVisible();
+
+    expect(await columnEdges(page, /KWCAG 검사항목 33개/)).toEqual(before);
+  });
+
   test(`expanding a row keeps the ledger columns in place at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockReport(page);
