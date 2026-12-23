@@ -1,7 +1,11 @@
+import { ItemLinks } from "../../kwcag";
 import { EXAMPLE_REPORT } from "../model/example";
 import { buildLedger, formatTenths } from "../model/ledger";
-import { InlineText } from "./InlineText";
-import { Folded, cell, foldMd, foldSm, head, numeric, totalCell } from "./ledgerParts";
+import { InlineText } from "../../../shared/ui/InlineText";
+import { Folded, cell, foldMd, foldSm, head, numeric, totalCell } from "../../../shared/ui/ledger";
+
+/** 예시 장부는 링크가 없어 검사항목 이름을 화면 읽기 프로그램에 따로 알리지 않는다 */
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 /**
  * 측정 요청 화면의 예시 장부. 실제 측정 하나의 접근성 감점 내역을 리포트 화면과 같은 열과 반올림으로 그린다.
@@ -25,8 +29,8 @@ export function ExampleLedger() {
           <th scope="col" className={head}>
             적요
           </th>
-          <th scope="col" className={`${head} w-56 ${foldMd}`}>
-            <Folded below="md">audit ID</Folded>
+          <th scope="col" className={`${head} w-40 ${foldMd}`}>
+            <Folded below="md">KWCAG</Folded>
           </th>
           <th scope="col" className={`${head} ${numeric} w-20 ${foldSm}`}>
             <Folded below="sm">위반 요소</Folded>
@@ -60,15 +64,17 @@ export function ExampleLedger() {
                 aria-hidden="true"
                 className="mt-0.5 block text-xs font-normal text-ink-soft md:hidden"
               >
-                <span className="whitespace-nowrap text-clause">{entry.deduction.id}</span>
+                <ItemLinks auditId={null} link={entry.deduction.kwcag} names={NO_NAMES} />
                 <span className="whitespace-nowrap sm:hidden">
                   {" "}
                   · 위반 요소 {entry.deduction.nodeCount}개
                 </span>
               </span>
             </td>
-            <td className={`${cell} text-[13px] text-clause ${foldMd}`}>
-              <Folded below="md">{entry.deduction.id}</Folded>
+            <td className={`${cell} text-[13px] ${foldMd}`}>
+              <Folded below="md">
+                <ItemLinks auditId={null} link={entry.deduction.kwcag} names={NO_NAMES} />
+              </Folded>
             </td>
             <td className={`${cell} ${numeric} ${foldSm}`}>
               <Folded below="sm">{entry.deduction.nodeCount}</Folded>

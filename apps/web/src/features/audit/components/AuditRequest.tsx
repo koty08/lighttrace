@@ -6,7 +6,7 @@ import { auditHistoryQueryOptions } from "../api/queries";
 import { EXAMPLE_REPORT } from "../model/example";
 import { displayUrl, formatDateTime } from "../model/format";
 import { AuditUrlForm } from "./AuditUrlForm";
-import { Chevron } from "./Chevron";
+import { Chevron } from "../../../shared/ui/Chevron";
 import { ExampleLedger } from "./ExampleLedger";
 import { RecentAudits } from "./RecentAudits";
 

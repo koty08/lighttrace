@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { parseInline } from "../model/inline";
-import type { InlinePart } from "../model/inline";
+import { parseInline } from "../lib/inline";
+import type { InlinePart } from "../lib/inline";
 
 /** 이 길이 이하의 코드 조각은 줄바꿈하지 않는다. 긴 것만 줄바꿈을 허용한다 */
 const NOWRAP_CODE_LENGTH = 24;

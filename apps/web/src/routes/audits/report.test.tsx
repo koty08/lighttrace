@@ -90,7 +90,10 @@ describe("audit report", () => {
       within(scores)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["접근성보통85/100점감점 5건 · 통과 25개", "성능보통56/100점감점 4건 · 통과 1개"]);
+    ).toEqual([
+      "접근성보통85/100점감점 5건 · 통과 25개KWCAG 위반 3개 항목 · 확인 권장 1개자동 검사는 33개 검사항목 중 16개만 일부 확인합니다",
+      "성능보통56/100점감점 4건 · 통과 1개",
+    ]);
 
     const ledger = screen.getByRole("table", { name: /접근성 감점 내역/ });
     const rows = rowTexts(ledger);
@@ -264,7 +267,7 @@ describe("audit report", () => {
       within(ledger)
         .getAllByRole("columnheader")
         .map((header) => header.textContent),
-    ).toEqual(["순번", "적요", "audit ID", "위반 요소", "감점", "잔액"]);
+    ).toEqual(["순번", "적요", "KWCAG", "위반 요소", "감점", "잔액"]);
     const tabs = screen.getByRole("navigation", { name: "카테고리" });
     expect(within(tabs).getByRole("link", { name: "접근성 감점 내역" })).toHaveAttribute(
       "aria-current",
