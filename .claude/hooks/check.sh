@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stop 훅: 커밋되지 않은 변경이 있는 앱만 골라 타입 검사와 단위 테스트를 실행한다.
-#   apps/web, apps/worker, packages/schema: typecheck + test (vitest는 watch 없이 1회)
+#   apps/web, apps/worker, packages/schema, packages/kwcag: typecheck + test (vitest는 watch 없이 1회)
+#   packages/kwcag가 바뀌면 매핑을 설치된 Lighthouse와 비교하는 apps/worker와 매핑을 읽는 apps/api도 검사한다
 #   apps/api: ./gradlew test (단위 테스트만. @Tag("integration")은 integrationTest 태스크로 분리됨)
 # 실패하면 실패한 검사의 출력 마지막 50줄을 stderr로 내보내고 exit 2 (Claude가 이어서 고친다).
 set -u
@@ -37,15 +38,13 @@ run() { # run <이름> <명령...>
 # vitest가 watch 모드로 들어가지 않게 한다
 export CI=true
 
-for pkg in apps/web apps/worker packages/schema; do
-  has_changes "$pkg" || continue
-  # apps/web은 아직 스캐폴딩 전이라 package.json이 없을 수 있다
-  [ -f "$pkg/package.json" ] || continue
+for pkg in apps/web apps/worker packages/schema packages/kwcag; do
+  has_changes "$pkg" || { [ "$pkg" = apps/worker ] && has_changes packages/kwcag; } || continue
   run "$pkg: typecheck" pnpm --dir "$pkg" run typecheck
   run "$pkg: test" pnpm --dir "$pkg" run test
 done
 
-if has_changes apps/api; then
+if has_changes apps/api || has_changes packages/kwcag; then
   run "apps/api: test" bash -c 'cd apps/api && ./gradlew test --console=plain'
 fi
 

@@ -56,4 +56,4 @@ api는 GitHub·Google OAuth로만 로그인한다(architecture.md 4.11). 로컬�
 
 ## Turborepo는 나중에
 
-빌드·테스트 캐시가 필요해지는 CI 구성(8단계) 때 다시 본다. 그때도 api를 workspace에 넣을지가 먼저 정할 문제다.
+CI(architecture.md 4.13)에서도 쓰지 않는다. Node 검사가 다 합쳐 1분이 안 돼 캐시로 줄일 시간이 거의 없다. 검사가 느려지면 다시 보고, 그때도 api를 workspace에 넣을지가 먼저 정할 문제다.

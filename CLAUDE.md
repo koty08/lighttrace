@@ -57,6 +57,7 @@ pnpm workspace는 `apps/*`, `packages/*`다. `apps/api`는 Gradle 프로젝트�
   - E2E: `e2e` (Playwright + axe. 프로덕션 빌드를 띄우고 api 응답은 고정 데이터로 바꿔 api 없이 돈다. 처음 한 번 `pnpm --filter @lighttrace/web exec playwright install chromium`). 루트 `pnpm test`에는 포함되지 않는다
   - API 타입: `apps/api/openapi.json`(커밋된 OpenAPI 문서)에서 `src/shared/api/schema.d.ts`를 생성한다. `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 생성하므로 따로 돌릴 일은 거의 없다(`gen:api`). api 서버는 필요 없다
   - 생성 타입이 커밋본과 같은지 검사: `check:api-types` (CI용)
+- CI: `.github/workflows/ci.yml`이 `develop`·`main` 대상 PR과 두 브랜치 푸시에서 위 검사(web E2E, api 통합·E2E 포함)와 gitleaks를 돌린다. job 구성은 `docs/architecture.md` 4.13
 - git pre-commit 훅: lefthook(`lefthook.yml`, 스크립트는 `scripts/git-hooks/`)이고 `pnpm install` 때 설치된다. 금지 파일(`.env*`, `*.pem`, `*.key`, `application-local.*`)과 5MB 초과 파일을 막고, gitleaks로 비밀값을 검사하며(설치 안 됐으면 안내만 출력), 스테이징된 ts/tsx에 Prettier 검사와 ESLint를 돌린다. 커밋 없이 실행: `pnpm exec lefthook run pre-commit`
 
 TypeScript는 ESM + `module: NodeNext` + `verbatimModuleSyntax`라서, 상대 경로 import에 `.js` 확장자를 붙이고 타입만 가져올 때는 `import type`을 쓴다. 단 `apps/web`은 Vite가 번들하므로 `moduleResolution: Bundler`이고 상대 경로 import에 확장자를 붙이지 않는다.

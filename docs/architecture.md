@@ -177,7 +177,7 @@ exchange "audit.dlx" (direct, durable)
   - **OpenAPI 문서를 파일로 커밋하고, 타입은 그 파일에서 자동 생성한다**: api의 `openapi.json`이 HTTP API의 계약 파일이다(큐 메시지의 `packages/schema`와 같은 방식)
     - api: `OpenApiSnapshotTests`가 컨트롤러와 springdoc만 띄워(Docker 불필요) 문서를 만들고 `openapi.json`과 비교한다. 로컬에서는 다르면 파일을 다시 쓰고, CI(`CI=true`)에서는 실패한다. DTO를 바꾼 개발자는 평소처럼 `./gradlew test`만 돌리면 된다. 전체 앱의 문서가 같은지는 `OpenApiDocsTests`(integration)가 같은 파일과 비교만 해서 확인한다(파일을 쓰는 곳은 하나로 둔다)
     - web: `dev`·`test`·`typecheck`·`build`·`e2e`가 먼저 `openapi.json`에서 `schema.d.ts`를 생성한다. DTO 변경이 web 코드를 깨면 web 타입 검사에서 바로 드러난다. `schema.d.ts`도 커밋해 클론 직후 IDE가 타입을 알고 PR diff에 타입 변화가 보이게 한다
-    - CI(워크플로는 8단계 전후에 만든다): `CI=true ./gradlew test`로 문서가 최신인지, `pnpm --filter @lighttrace/web check:api-types`로 생성 타입이 커밋본과 같은지, `pnpm typecheck`로 web 코드가 새 타입에 맞는지 검사한다
+    - CI(4.13): `CI=true ./gradlew test`로 문서가 최신인지, `pnpm --filter @lighttrace/web check:api-types`로 생성 타입이 커밋본과 같은지, `pnpm typecheck`로 web 코드가 새 타입에 맞는지 검사한다
     - 고려한 선택지: api 서버에서 매번 문서를 받아 생성하는 방식은 서버(DB·RabbitMQ 포함)를 띄워야 하고 갱신을 잊기 쉽다. pre-commit 훅에서 생성하면 커밋마다 Spring을 띄워야 한다. springdoc Gradle 플러그인도 앱 전체를 띄운다
   - **TypeScript 해석**: Vite가 번들하므로 web만 `moduleResolution: Bundler`(확장자 없는 상대 import)를 쓴다. 나머지 패키지는 Node에서 바로 실행하므로 NodeNext를 유지한다
   - **테스트**: 단위·라우트 테스트는 Vitest + Testing Library(jsdom)로 실제 라우터와 loader를 거쳐 그리고 fetch만 바꾼다. E2E는 Playwright로 프로덕션 빌드를 띄우고 `page.route`로 api 응답을 고정한다. 화면·접근성 검사를 api·worker와 떼어 빠르게 돌리기 위해서고, 실제 측정 흐름 전체는 api의 `e2eTest`(4.8)가 맡는다. E2E는 브라우저 설치가 필요해 루트 `pnpm test`에 넣지 않았다
@@ -330,6 +330,24 @@ exchange "audit.dlx" (direct, durable)
 - **자동 검사의 한계를 드러낸다**: 통과·실패를 내는 axe audit이 이어진 검사항목은 관계(위반·참고)와 관계없이 세어 33개 중 16개이고, 그것도 일부만 확인한다(예: 5.1.1은 대체 텍스트가 있는지만 본다). 이 가운데 6.1.2는 참고(`tabindex`)로만 이어져 있어, 실패해도 위반이 아니라 확인 권장이다. 위반이 없는 검사항목은 "위반 0건"이 아니라 "자동 검사에서 발견 없음"으로 적는다. 화면은 33개를 모두 보여 주고 검사항목마다 자동 검사가 확인하는 범위(`automatedScope`)를 적으며, "준수·통과·인증"이라는 말을 쓰지 않는다
 - **Lighthouse 변경 감지**: 매핑에 확인한 Lighthouse·axe-core 버전과 audit마다 axe 태그 스냅샷을 둔다. worker의 `test/kwcag-mapping.test.ts`가 설치된 Lighthouse의 접근성 auditRef와 axe 태그를 이 스냅샷과 비교해, Lighthouse를 올리는 PR에서 audit이 늘거나 줄거나 태그가 바뀌면 실패한다. 조회할 때도 매핑에 없는 audit은 따로 모아 보여 준다
 - **매핑하지 않는 audit**: 감점은 있지만 KWCAG 2.2에 대응 검사항목이 없는 audit(`meta-viewport`, `valid-lang`, `autocomplete-valid` 등)은 `items: []`와 이유를 적어 둔다. 매핑에 아예 없는 audit(Lighthouse가 바뀐 경우)과 구분한다
+
+### 4.13 CI
+
+- **결정**: GitHub Actions 워크플로 하나(`.github/workflows/ci.yml`)로 `develop`·`main` 대상 PR과 두 브랜치 푸시에서 job 5개를 동시에 돌린다. 배포(CD)는 배포 환경을 정하는 8단계에서 붙인다
+
+  | job        | 내용                                                                   |
+  | ---------- | ---------------------------------------------------------------------- |
+  | `node`     | 포맷, lint, API 타입이 커밋본과 같은지, 타입 검사, 단위 테스트, 빌드   |
+  | `web-e2e`  | Playwright + axe. 실패하면 trace를 7일 보관한다                        |
+  | `api`      | `test`(`openapi.json`이 최신인지 포함)와 `integrationTest`             |
+  | `flow-e2e` | worker 이미지 빌드와 `e2eTest`(4.8)                                    |
+  | `secrets`  | gitleaks로 이력 전체의 비밀값 검사                                     |
+
+- **`flow-e2e`도 PR마다 돌린다**: api와 worker가 실제로 이어지는지 보는 검사는 이것뿐이고, 공개 레포라 GitHub 기본 러너가 무료다. 고려한 "머지 후나 밤에만"은 PR이 빨리 끝나지만 깨진 흐름이 develop에 들어간 뒤에야 드러난다
+- **경로 필터를 두지 않는다**: `packages/*`와 `openapi.json`을 여러 앱이 함께 써서, 바뀐 폴더만 검사하면 필요한 검사가 빠질 수 있다
+- **Turborepo를 쓰지 않는다**: 의존성 설치를 빼면 Node 검사가 다 합쳐 1분이 안 돼 결과 캐시로 줄일 시간이 거의 없다
+- **비밀값을 CI에서도 검사한다**: 로컬 pre-commit 훅은 gitleaks가 설치되지 않았으면 안내만 하고 통과한다
+- **액션은 커밋 SHA로 고정한다**: 태그는 다른 커밋으로 옮겨질 수 있다. Dependabot(`.github/dependabot.yml`)이 액션과 npm·Gradle 의존성의 새 버전을 매주 PR로 올린다. Spring Boot의 마이너·메이저는 springdoc과 맞춰야 해서 직접 올리고, `secrets`의 gitleaks 이미지(digest로 고정)도 Dependabot이 보지 않아 직접 올린다. worker의 베이스 이미지는 `node:22-bookworm-slim` 태그라 빌드할 때 Node 22의 최신 패치를 받는다. Lighthouse는 점수와 KWCAG 매핑(4.12)을 함께 확인해야 해서 다른 업데이트와 묶지 않는다
 
 ## 5. 측정 신뢰성
 
