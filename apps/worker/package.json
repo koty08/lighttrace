@@ -17,14 +17,14 @@
   },
   "devDependencies": {
     "@lighttrace/kwcag": "workspace:*",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@lighttrace/schema": "workspace:*",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "amqplib": "^2.4.3",
+    "amqplib": "^2.4.4",
     "chrome-launcher": "^1.2.3",
     "lighthouse": "^13.7.0"
   }
